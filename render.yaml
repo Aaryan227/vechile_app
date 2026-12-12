@@ -19,8 +19,3 @@ services:
       - key: PYTHON_VERSION
         value: 3.11.0
 
-databases:
-  - name: vehicle-logistics-db
-    databaseName: vehicle_logistics
-    user: vehicle_user
-    plan: free
