@@ -183,15 +183,11 @@ def send_push_notification_to_admins(
         logger.info(f"Push notifications sent: {response.success_count}/{len(token_strings)} successful.")
 
         # Prune dead / unregistered tokens
-        tokens_to_delete = []
-        for idx, resp in enumerate(response.responses):
-            if not resp.success:
-                err = resp.exception
-                # Check for unregistered or invalid token errors
-                if hasattr(err, "code") and err.code in ("UNREGISTERED", "INVALID_ARGUMENT", "REGISTRATION_TOKEN_NOT_REGISTERED"):
-                    tokens_to_delete.append(token_strings[idx])
-                elif "registration-token-not-registered" in str(err).lower() or "unregistered" in str(err).lower():
-                    tokens_to_delete.append(token_strings[idx])
+        tokens_to_delete = [
+            token
+            for token, result in zip(token_strings, response.responses)
+            if isinstance(result.exception, messaging.UnregisteredError)
+        ]
 
         if tokens_to_delete:
             db.query(AdminDeviceToken).filter(
@@ -206,7 +202,7 @@ def send_push_notification_to_admins(
         return 0
 
 
-def check_and_notify_expiring_documents(db: Session, days: int = 7) -> int:
+def check_and_notify_expiring_documents(db: Session, days: int = 7) -> tuple[int, int]:
     """Check for documents expiring within the next N days and notify Admins."""
     today = date.today()
     target_date = today + timedelta(days=days)
@@ -216,16 +212,13 @@ def check_and_notify_expiring_documents(db: Session, days: int = 7) -> int:
         Document.expiry_date <= target_date
     ).all()
 
-    if not expiring_docs:
-        return 0
-
-    count = 0
+    pushes_accepted = 0
     for doc in expiring_docs:
         veh_num = doc.vehicle.vehicle_number if doc.vehicle else f"#{doc.vehicle_id}"
         doc_type_name = doc.document_type.value if hasattr(doc.document_type, "value") else str(doc.document_type)
         days_left = (doc.expiry_date - today).days
 
-        send_push_notification_to_admins(
+        pushes_accepted += send_push_notification_to_admins(
             db=db,
             title="⏳ Document Expiring Soon",
             body=f"{doc_type_name} for vehicle {veh_num} expires in {days_left} day(s) on {doc.expiry_date}!",
@@ -236,27 +229,22 @@ def check_and_notify_expiring_documents(db: Session, days: int = 7) -> int:
                 "expiry_date": str(doc.expiry_date)
             }
         )
-        count += 1
-
-    return count
+    return len(expiring_docs), pushes_accepted
 
 
-def check_and_notify_overdue_taxes(db: Session) -> int:
+def check_and_notify_overdue_taxes(db: Session) -> tuple[int, int]:
     """Check for tax records whose due date has passed without payment and notify Admins."""
     from app.services import tax_service
     from app.db.models.tax import TaxStatus
 
     overdue_taxes = tax_service.get_taxes_by_status(db, TaxStatus.OVERDUE)
-    if not overdue_taxes:
-        return 0
-
-    count = 0
+    pushes_accepted = 0
     for tax in overdue_taxes:
         veh_num = tax.vehicle.vehicle_number if tax.vehicle else f"#{tax.vehicle_id}"
         tax_name = tax.tax_type.value.replace("_", " ").title() if hasattr(tax.tax_type, "value") else str(tax.tax_type)
         amt_fmt = f"₹{tax.amount:,.2f}"
 
-        send_push_notification_to_admins(
+        pushes_accepted += send_push_notification_to_admins(
             db=db,
             title="⚠️ Tax Payment Overdue",
             body=f"{tax_name} ({amt_fmt}) for vehicle {veh_num} is OVERDUE (Due: {tax.due_date})!",
@@ -267,19 +255,17 @@ def check_and_notify_overdue_taxes(db: Session) -> int:
                 "amount": str(tax.amount)
             }
         )
-        count += 1
-
-    return count
+    return len(overdue_taxes), pushes_accepted
 
 
 def run_compliance_notification_scan(db: Session, doc_days: int = 7) -> Dict[str, int]:
     """Scans and dispatches notifications for both expiring documents and overdue taxes."""
-    docs_notified = check_and_notify_expiring_documents(db=db, days=doc_days)
-    taxes_notified = check_and_notify_overdue_taxes(db=db)
+    docs_matched, doc_pushes = check_and_notify_expiring_documents(db=db, days=doc_days)
+    taxes_matched, tax_pushes = check_and_notify_overdue_taxes(db=db)
     return {
-        "expiring_documents_notified": docs_notified,
-        "overdue_taxes_notified": taxes_notified,
-        "total_notifications_sent": docs_notified + taxes_notified
+        "expiring_documents_matched": docs_matched,
+        "overdue_taxes_matched": taxes_matched,
+        "pushes_accepted": doc_pushes + tax_pushes,
     }
 
 

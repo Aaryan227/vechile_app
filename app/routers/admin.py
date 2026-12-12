@@ -144,12 +144,16 @@ def trigger_compliance_scan(
     """Trigger a compliance scan to dispatch push notifications to Admins for documents expiring within N days AND overdue taxes."""
     from app.services import notification_service
     result = notification_service.run_compliance_notification_scan(db=db, doc_days=days)
-    docs_count = result["expiring_documents_notified"]
-    taxes_count = result["overdue_taxes_notified"]
-    total = result["total_notifications_sent"]
+    docs_count = result["expiring_documents_matched"]
+    taxes_count = result["overdue_taxes_matched"]
+    pushes_accepted = result["pushes_accepted"]
     return {
-        "message": f"Compliance scan completed. Dispatched {total} notification(s): {docs_count} expiring document(s), {taxes_count} overdue tax(es).",
-        "notifications_sent": total,
+        "message": (
+            f"Compliance scan matched {docs_count} expiring document(s) and "
+            f"{taxes_count} overdue tax(es). Firebase accepted {pushes_accepted} push(es)."
+        ),
+        **result,
+        "notifications_sent": docs_count + taxes_count,
         "expiring_documents_notified": docs_count,
         "overdue_taxes_notified": taxes_count,
         "days_threshold": days
