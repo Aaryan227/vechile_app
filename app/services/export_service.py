@@ -17,7 +17,7 @@ def export_tanker_reports_to_excel(reports: List[TankerDailyReport]) -> io.Bytes
     
     headers = [
         "Sl no", "Date", "U/L point", "RTKM", "Rate",
-        "Freight", "Pump", "HSD Ltr", "HSD Rate", "HSD Amt", "Khuraki"
+        "Freight", "Pump", "HSD Ltr", "HSD Rate", "HSD Amt", "Khuraki", "Volume (KL)", "Rate per KL", "BFDZ", "FDZ"
     ]
     
     ws.append(headers)
@@ -47,7 +47,11 @@ def export_tanker_reports_to_excel(reports: List[TankerDailyReport]) -> io.Bytes
             r.hsd_ltr,
             r.hsd_rate,
             r.hsd_amount,
-            r.khuraki
+            r.khuraki,
+            r.volume_kl,
+            r.rate_per_kl,
+            r.bfdz,
+            r.fdz
         ]
         ws.append(row_data)
         row_num = idx + 1

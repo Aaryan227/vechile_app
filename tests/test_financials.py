@@ -11,13 +11,15 @@ def test_profit_loss_calculation(client, master_headers):
     vehicle_id = v_res.json()["id"]
 
     # 2. Add Tanker Trip (Income)
-    # RTKM: 300, Rate: 50 -> Freight: 15,000
+    # BFDZ: 12,000 + FDZ: 3,000 = Freight: 15,000
     t_res = client.post("/api/v1/tanker-reports", headers=master_headers, json={
         "report_date": "2026-09-29",
         "vehicle_id": vehicle_id,
         "ul_point": "Kolkata Terminal",
         "rtkm": 300.0,
-        "rate": 50.0,
+        "rate": 2.0,
+        "volume_kl": 20,
+        "rate_per_kl": 150,
         "hsd_ltr": 0.0,
         "hsd_rate": 0.0,
         "khuraki": 0.0
@@ -57,6 +59,10 @@ def test_profit_loss_calculation(client, master_headers):
     assert lb_res.status_code == 200
     entries = lb_res.json()["entries"]
     assert len(entries) >= 3  # 1 trip + 2 expenses
+    trip = next(entry for entry in entries if entry["entry_type"] == "INCOME")
+    assert trip["bfdz"] == 12000
+    assert trip["fdz"] == 3000
+    assert trip["amount"] == 15000
 
     # 6. Export Log Book to Excel
     exp_res = client.get(f"/api/v1/financials/export?vehicle_id={vehicle_id}", headers=master_headers)

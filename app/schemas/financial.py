@@ -35,6 +35,8 @@ class LogBookEntry(BaseModel):
     category: str                     # e.g., "Freight", "tyre", "battery", "maintenance", "salary", etc.
     description: Optional[str] = None
     amount: float
+    bfdz: Optional[float] = None
+    fdz: Optional[float] = None
     reference_id: Optional[int] = None
 
 class LogBookResponse(BaseModel):

@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
 from typing import List, Optional
 from sqlalchemy.orm import Session
 from app.db.models.tanker_report import TankerDailyReport
@@ -8,21 +9,30 @@ from app.db.models.audit_log import AuditLog
 from app.schemas.tanker_report import TankerReportCreate, TankerReportUpdate
 from app.core.exceptions import NotFoundException, BadRequestException
 
-def calculate_tanker_fields(rtkm: float, rate: float, freight: Optional[float], hsd_ltr: float, hsd_rate: float, hsd_amount: Optional[float]) -> tuple[float, float]:
-    calculated_freight = round(rtkm * rate, 2) if freight is None else freight
-    calculated_hsd_amount = round(hsd_ltr * hsd_rate, 2) if hsd_amount is None else hsd_amount
-    return calculated_freight, calculated_hsd_amount
+def calculate_freight(report: TankerDailyReport) -> None:
+    volume = Decimal(str(report.volume_kl))
+    bfdz = volume * Decimal(str(report.rtkm)) * Decimal(str(report.rate))
+    fdz = volume * Decimal(str(report.rate_per_kl))
+    bfdz = bfdz.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    fdz = fdz.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    report.bfdz = float(bfdz)
+    report.fdz = float(fdz)
+    report.freight = float(bfdz + fdz)
 
 def create_tanker_report(db: Session, data: TankerReportCreate, user_id: int) -> TankerDailyReport:
     vehicle = db.query(Vehicle).filter(Vehicle.id == data.vehicle_id).first()
     if not vehicle:
         raise NotFoundException("Specified vehicle not found")
         
-    freight, hsd_amount = calculate_tanker_fields(
-        data.rtkm, data.rate, data.freight,
-        data.hsd_ltr, data.hsd_rate, data.hsd_amount
-    )
-    
+    if data.volume_kl is not None:
+        vehicle.volume_kl = data.volume_kl
+    if vehicle.volume_kl is None:
+        raise BadRequestException("Enter the selected vehicle's volume in KL")
+
+    hsd_amount = data.hsd_amount
+    if hsd_amount is None:
+        hsd_amount = round(data.hsd_ltr * data.hsd_rate, 2)
+
     report = TankerDailyReport(
         report_date=data.report_date,
         vehicle_id=data.vehicle_id,
@@ -30,7 +40,8 @@ def create_tanker_report(db: Session, data: TankerReportCreate, user_id: int) ->
         ul_point=data.ul_point,
         rtkm=data.rtkm,
         rate=data.rate,
-        freight=freight,
+        volume_kl=vehicle.volume_kl,
+        rate_per_kl=data.rate_per_kl,
         pump=data.pump,
         hsd_ltr=data.hsd_ltr,
         hsd_rate=data.hsd_rate,
@@ -38,6 +49,7 @@ def create_tanker_report(db: Session, data: TankerReportCreate, user_id: int) ->
         khuraki=data.khuraki,
         created_by=user_id
     )
+    calculate_freight(report)
     db.add(report)
     db.commit()
     db.refresh(report)
@@ -98,12 +110,29 @@ def update_tanker_report(db: Session, report_id: int, data: TankerReportUpdate, 
     report = get_tanker_report_by_id(db, report_id)
     update_data = data.model_dump(exclude_unset=True)
     
+    update_data.pop("freight", None)
+    pricing_fields = {"rtkm", "rate", "rate_per_kl"}
+    pricing_changed = bool(pricing_fields.intersection(update_data))
+    vehicle_changed = "vehicle_id" in update_data and update_data["vehicle_id"] != report.vehicle_id
+
+    if pricing_changed or vehicle_changed:
+        if report.volume_kl is None:
+            raise BadRequestException("Freight on historical reports is fixed")
+        if any(update_data.get(field, getattr(report, field)) is None for field in pricing_fields):
+            raise BadRequestException("RTKM and both rates are required for freight")
+    if vehicle_changed:
+        vehicle = db.get(Vehicle, update_data["vehicle_id"])
+        if vehicle is None:
+            raise NotFoundException("Specified vehicle not found")
+        if vehicle.volume_kl is None:
+            raise BadRequestException("Enter the selected vehicle's volume in KL first")
+        report.volume_kl = vehicle.volume_kl
+
     for key, value in update_data.items():
         setattr(report, key, value)
-        
-    # Re-calculate freight and hsd_amount if rtkm/rate or hsd_ltr/hsd_rate changed
-    if "rtkm" in update_data or "rate" in update_data or "freight" in update_data:
-        report.freight = round(report.rtkm * report.rate, 2) if "freight" not in update_data else report.freight
+
+    if pricing_changed or vehicle_changed:
+        calculate_freight(report)
     if "hsd_ltr" in update_data or "hsd_rate" in update_data or "hsd_amount" in update_data:
         report.hsd_amount = round(report.hsd_ltr * report.hsd_rate, 2) if "hsd_amount" not in update_data else report.hsd_amount
         

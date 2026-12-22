@@ -7,8 +7,8 @@ class TankerReportBase(BaseModel):
     vehicle_id: int
     driver_id: Optional[int] = None
     ul_point: str = Field(..., min_length=1, max_length=150)
-    rtkm: float = 0.0
-    rate: float = 0.0
+    rtkm: float = Field(0.0, ge=0, allow_inf_nan=False)
+    rate: float = Field(0.0, ge=0, allow_inf_nan=False)
     freight: Optional[float] = None
     pump: Optional[str] = None
     hsd_ltr: float = 0.0
@@ -17,15 +17,17 @@ class TankerReportBase(BaseModel):
     khuraki: float = 0.0
 
 class TankerReportCreate(TankerReportBase):
-    pass
+    volume_kl: Optional[float] = Field(None, gt=0, allow_inf_nan=False)
+    rate_per_kl: float = Field(..., ge=0, allow_inf_nan=False)
 
 class TankerReportUpdate(BaseModel):
     report_date: Optional[date] = None
     vehicle_id: Optional[int] = None
     driver_id: Optional[int] = None
     ul_point: Optional[str] = None
-    rtkm: Optional[float] = None
-    rate: Optional[float] = None
+    rtkm: Optional[float] = Field(None, ge=0, allow_inf_nan=False)
+    rate: Optional[float] = Field(None, ge=0, allow_inf_nan=False)
+    rate_per_kl: Optional[float] = Field(None, ge=0, allow_inf_nan=False)
     freight: Optional[float] = None
     pump: Optional[str] = None
     hsd_ltr: Optional[float] = None
@@ -35,6 +37,10 @@ class TankerReportUpdate(BaseModel):
 
 class TankerReportResponse(TankerReportBase):
     id: int
+    volume_kl: Optional[float] = None
+    rate_per_kl: Optional[float] = None
+    bfdz: Optional[float] = None
+    fdz: Optional[float] = None
     freight: float
     hsd_amount: float
     created_by: Optional[int] = None

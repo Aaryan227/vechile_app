@@ -166,6 +166,8 @@ def get_log_book(
             category="Freight",
             description=f"Trip: {t.ul_point} (RTKM: {t.rtkm}, Rate: ₹{t.rate})",
             amount=round(t.freight, 2),
+            bfdz=t.bfdz,
+            fdz=t.fdz,
             reference_id=t.id
         ))
 

@@ -469,7 +469,7 @@
 
               <div class="form-group">
                 <label>Vehicle *</label>
-                <select id="tanker-vehicle-id" class="form-control" required>
+                <select id="tanker-vehicle-id" onchange="loadTankerVehicleVolume()" class="form-control" required>
                   <option value="">-- Select Tanker --</option>
                 </select>
               </div>
@@ -495,8 +495,24 @@
               </div>
 
               <div class="form-group">
-                <label>Freight (Calculated: RTKM × Rate)</label>
+                <label>Total Freight (&#8377;)</label>
                 <input type="number" step="0.01" id="tanker-freight" class="form-control" readonly placeholder="Auto-calculated">
+              </div>
+              <div class="form-group">
+                <label for="tanker-volume-kl">Vehicle Volume (KL)</label>
+                <input id="tanker-volume-kl" class="form-control" type="number" min="0.001" step="any" required oninput="calculateFreightAndHSD()">
+              </div>
+              <div class="form-group">
+                <label for="tanker-rate-per-kl">Rate per KL (&#8377;)</label>
+                <input id="tanker-rate-per-kl" class="form-control" type="number" min="0" step="any" required oninput="calculateFreightAndHSD()">
+              </div>
+              <div class="form-group">
+                <label for="tanker-bfdz">BFDZ (&#8377;)</label>
+                <input id="tanker-bfdz" class="form-control" readonly>
+              </div>
+              <div class="form-group">
+                <label for="tanker-fdz">FDZ (&#8377;)</label>
+                <input id="tanker-fdz" class="form-control" readonly>
               </div>
 
               <div class="form-group">
@@ -563,7 +579,7 @@
                 <th>U/L Point</th>
                 <th>RTKM</th>
                 <th>Rate</th>
-                <th>Freight (₹)</th>
+                <th>BFDZ (&#8377;)</th><th>FDZ (&#8377;)</th><th>Freight (₹)</th>
                 <th>Pump</th>
                 <th>HSD Ltr</th>
                 <th>HSD Amt (₹)</th>
@@ -1172,7 +1188,7 @@
                 <th>Type</th>
                 <th>Category</th>
                 <th>Description</th>
-                <th style="text-align: right;">Income (₹)</th>
+                <th>BFDZ (&#8377;)</th><th>FDZ (&#8377;)</th><th style="text-align: right;">Income (₹)</th>
                 <th style="text-align: right;">Expenditure (₹)</th>
                 <th>Actions</th>
               </tr>

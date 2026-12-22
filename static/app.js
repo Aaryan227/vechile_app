@@ -850,13 +850,30 @@ async function handleRejectReupload(docId) {
 
 
 // Tanker Daily Report Calculations & Logic
+function loadTankerVehicleVolume() {
+  const vehicleId = Number(document.getElementById('tanker-vehicle-id').value);
+  const vehicle = state.vehicles.find(item => item.id === vehicleId);
+  document.getElementById('tanker-volume-kl').value = vehicle?.volume_kl ?? '';
+  calculateFreightAndHSD();
+}
+
+function displayFreightComponent(amount) {
+  return amount == null ? '-' : Number(amount).toFixed(2);
+}
+
 function calculateFreightAndHSD() {
   const rtkm = parseFloat(document.getElementById('tanker-rtkm').value) || 0;
   const rate = parseFloat(document.getElementById('tanker-rate').value) || 0;
   const hsdLtr = parseFloat(document.getElementById('tanker-hsd-ltr').value) || 0;
   const hsdRate = parseFloat(document.getElementById('tanker-hsd-rate').value) || 0;
 
-  const freight = (rtkm * rate).toFixed(2);
+  const volume = Number(document.getElementById('tanker-volume-kl').value);
+  const ratePerKl = Number(document.getElementById('tanker-rate-per-kl').value);
+  const bfdz = (volume * rtkm * rate).toFixed(2);
+  const fdz = (volume * ratePerKl).toFixed(2);
+  document.getElementById('tanker-bfdz').value = bfdz;
+  document.getElementById('tanker-fdz').value = fdz;
+  const freight = (Number(bfdz) + Number(fdz)).toFixed(2);
   const hsdAmount = (hsdLtr * hsdRate).toFixed(2);
 
   document.getElementById('tanker-freight').value = freight;
@@ -894,13 +911,17 @@ async function handleCreateTankerReport(e) {
     ul_point: document.getElementById('tanker-ul-point').value,
     rtkm: parseFloat(document.getElementById('tanker-rtkm').value) || 0,
     rate: parseFloat(document.getElementById('tanker-rate').value) || 0,
-    freight: parseFloat(document.getElementById('tanker-freight').value) || 0,
+    rate_per_kl: Number(document.getElementById('tanker-rate-per-kl').value),
     pump: document.getElementById('tanker-pump').value,
     hsd_ltr: parseFloat(document.getElementById('tanker-hsd-ltr').value) || 0,
     hsd_rate: parseFloat(document.getElementById('tanker-hsd-rate').value) || 0,
     hsd_amount: parseFloat(document.getElementById('tanker-hsd-amount').value) || 0,
     khuraki: parseFloat(document.getElementById('tanker-khuraki').value) || 0
   };
+
+  const vehicle = state.vehicles.find(item => item.id === payload.vehicle_id);
+  const volume = Number(document.getElementById('tanker-volume-kl').value);
+  if (volume !== vehicle?.volume_kl) payload.volume_kl = volume;
 
   try {
     const res = await fetch(`${API_BASE}/tanker-reports`, {
@@ -917,6 +938,7 @@ async function handleCreateTankerReport(e) {
       throw new Error(err.detail || 'Failed to create tanker daily entry');
     }
 
+    if (vehicle && payload.volume_kl !== undefined) vehicle.volume_kl = payload.volume_kl;
     showToast('Tanker report entry saved!', 'success');
     document.getElementById('form-tanker-report').reset();
     document.getElementById('tanker-date').value = new Date().toISOString().split('T')[0];
@@ -949,7 +971,7 @@ async function loadTankerReports() {
 function renderTankerReportsTable(reports) {
   const tbody = document.getElementById('tbody-tanker-reports');
   if (!reports || reports.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="11" style="text-align: center; color: var(--color-text-muted);">No tanker entries recorded for this filter.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="13" style="text-align: center; color: var(--color-text-muted);">No tanker entries recorded for this filter.</td></tr>`;
     return;
   }
 
@@ -961,6 +983,8 @@ function renderTankerReportsTable(reports) {
       <td>${r.ul_point}</td>
       <td>${r.rtkm}</td>
       <td>${r.rate}</td>
+      <td>${displayFreightComponent(r.bfdz)}</td>
+      <td>${displayFreightComponent(r.fdz)}</td>
       <td><strong>₹${r.freight.toLocaleString()}</strong></td>
       <td>${r.pump || '-'}</td>
       <td>${r.hsd_ltr}</td>
@@ -2119,7 +2143,7 @@ function renderLogBookLedger(entries) {
   if (countSpan) countSpan.innerText = `Showing ${entries.length} chronological entries`;
 
   if (entries.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: var(--color-text-muted);">No financial transactions recorded for this period.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="11" style="text-align: center; color: var(--color-text-muted);">No financial transactions recorded for this period.</td></tr>`;
     return;
   }
 
@@ -2148,6 +2172,8 @@ function renderLogBookLedger(entries) {
         <td>${typeBadge}</td>
         <td><span class="badge badge-info">${item.category.toUpperCase().replace(/_/g, ' ')}</span></td>
         <td>${item.description || '-'}</td>
+        <td>${displayFreightComponent(item.bfdz)}</td>
+        <td>${displayFreightComponent(item.fdz)}</td>
         <td style="text-align: right; color: var(--color-success); font-weight: 600;">${incomeStr}</td>
         <td style="text-align: right; color: var(--color-error); font-weight: 600;">${expenseStr}</td>
         <td>${actionBtn}</td>

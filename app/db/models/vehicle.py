@@ -1,10 +1,12 @@
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey
+from sqlalchemy import Column, Float, Integer, String, DateTime, ForeignKey
 from sqlalchemy.orm import relationship
 from app.db.session import Base
 
 class Vehicle(Base):
     __tablename__ = "vehicles"
+
+    volume_kl = Column(Float, nullable=True)
 
     id = Column(Integer, primary_key=True, index=True)
     vehicle_number = Column(String(50), unique=True, index=True, nullable=False)

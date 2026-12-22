@@ -32,6 +32,7 @@ class VehicleAssignRequest(BaseModel):
     driver_id: int
 
 class VehicleResponse(VehicleBase):
+    volume_kl: Optional[float] = None
     id: int
     firm_name: Optional[str] = None
     created_at: datetime
