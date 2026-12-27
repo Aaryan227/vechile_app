@@ -156,6 +156,17 @@ def get_log_book(
     for t in trips:
         veh_num = t.vehicle.vehicle_number if t.vehicle else f"Vehicle #{t.vehicle_id}"
         firm_str = t.vehicle.firm.name if (t.vehicle and t.vehicle.firm) else None
+        category = "Freight"
+        calculation = f"RTKM: {t.rtkm:g}, Rate: ₹{t.rate:g}"
+        if t.tonnage is not None:
+            category = "Ton Freight"
+            calculation = f"{t.tonnage:g} Ton × {t.rtkm:g} RTKM × ₹{t.rate:g}"
+        elif t.bfdz is not None and t.fdz is None:
+            category = "BFDZ"
+            calculation = f"{t.volume_kl:g} KL × {t.rtkm:g} RTKM × ₹{t.rate:.6f}"
+        elif t.fdz is not None and t.bfdz is None:
+            category = "FDZ"
+            calculation = f"{t.volume_kl:g} KL × ₹{t.rate_per_kl:.6f}"
         entries.append(LogBookEntry(
             id=f"TRIP-{t.id}",
             entry_date=t.report_date,
@@ -163,8 +174,8 @@ def get_log_book(
             vehicle_number=veh_num,
             firm_name=firm_str,
             entry_type="INCOME",
-            category="Freight",
-            description=f"Trip: {t.ul_point} (RTKM: {t.rtkm}, Rate: ₹{t.rate})",
+            category=category,
+            description=f"Trip: {t.ul_point} ({calculation})",
             amount=round(t.freight, 2),
             bfdz=t.bfdz,
             fdz=t.fdz,

@@ -1,13 +1,47 @@
 from typing import List, Optional
 from fastapi import APIRouter, Depends, status
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.db.models.user import User
-from app.core.dependencies import get_current_user
+from app.core.dependencies import get_current_master, get_current_user
+from app.core.exceptions import BadRequestException
+from app.db.models.route_point import RoutePair, RoutePoint
 from app.schemas.route_point import RoutePointCreate, RoutePointUpdate, RoutePointResponse
 from app.services import route_point_service
 
 router = APIRouter(prefix="/route-points", tags=["Route & Loading Points"])
+
+
+class RoutePairInput(BaseModel):
+    loading_id: int = Field(gt=0)
+    unloading_id: int = Field(gt=0)
+    rtkm: float = Field(gt=0, allow_inf_nan=False)
+
+
+@router.get("/pairs", response_model=List[RoutePairInput])
+def list_route_pairs(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_master),
+):
+    return db.query(RoutePair).all()
+
+
+@router.put("/pairs", response_model=RoutePairInput)
+def save_route_pair(
+    data: RoutePairInput,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_master),
+):
+    loading = db.get(RoutePoint, data.loading_id)
+    unloading = db.get(RoutePoint, data.unloading_id)
+    if loading is None or loading.point_type not in {"LOADING", "BOTH"}:
+        raise BadRequestException("Select a valid loading point")
+    if unloading is None or unloading.point_type not in {"UNLOADING", "BOTH"}:
+        raise BadRequestException("Select a valid unloading point")
+    db.merge(RoutePair(**data.model_dump()))
+    db.commit()
+    return data
 
 @router.get("", response_model=List[RoutePointResponse])
 def list_route_points(

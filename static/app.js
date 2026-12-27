@@ -343,7 +343,7 @@ function switchTab(tabId) {
   if (tabId === 'vehicles') { loadFirms(); loadVehicles(); }
   if (tabId === 'documents') loadDocuments();
   if (tabId === 'taxes') loadTaxes();
-  if (tabId === 'tanker-reports') { loadRoutePoints(); loadTankerReports(); }
+  if (tabId === 'tanker-reports') { loadRoutePoints(); loadTankerReports(); loadTankerPumpSuggestions(); }
   if (tabId === 'financials') { loadFirms(); loadVehicles(); loadFinancials(); }
 }
 
@@ -850,10 +850,49 @@ async function handleRejectReupload(docId) {
 
 
 // Tanker Daily Report Calculations & Logic
+async function loadTankerPumpSuggestions() {
+  if (state.user?.role !== 'master') return;
+  try {
+    const response = await fetch(`${API_BASE}/tanker-reports/pump-suggestions`, {
+      headers: { Authorization: `Bearer ${state.token}` }
+    });
+    if (!response.ok) return;
+    state.tankerPumps = await response.json();
+    document.getElementById('tanker-pump-options').replaceChildren(
+      ...state.tankerPumps.map(pump => new Option(pump.name, pump.name))
+    );
+  } catch (error) {
+    console.error('Could not load pump suggestions', error);
+  }
+}
+
+function applyTankerPumpRate() {
+  const name = document.getElementById('tanker-pump').value.trim().toLowerCase();
+  const pump = (state.tankerPumps || []).find(item => item.name.toLowerCase() === name);
+  if (pump?.hsd_rate != null) document.getElementById('tanker-hsd-rate').value = pump.hsd_rate;
+  calculateFreightAndHSD();
+}
+
+function filterTankerVehicles() {
+  const search = document.getElementById('tanker-vehicle-search').value.trim().toLowerCase();
+  const select = document.getElementById('tanker-vehicle-id');
+  const selected = select.value;
+  select.replaceChildren(new Option('-- Choose Vehicle --', ''));
+  for (const vehicle of state.vehicles) {
+    if (String(vehicle.id) === selected || vehicle.vehicle_number.toLowerCase().includes(search)) {
+      select.add(new Option(
+        `${vehicle.vehicle_number} (${vehicle.firm_name || vehicle.vehicle_class})`,
+        vehicle.id
+      ));
+    }
+  }
+  select.value = selected;
+}
+
 function loadTankerVehicleVolume() {
   const vehicleId = Number(document.getElementById('tanker-vehicle-id').value);
   const vehicle = state.vehicles.find(item => item.id === vehicleId);
-  document.getElementById('tanker-volume-kl').value = vehicle?.volume_kl ?? '';
+  document.getElementById('tanker-volume-kl').value = vehicle?.volume_kl ?? 0;
   calculateFreightAndHSD();
 }
 
@@ -861,67 +900,132 @@ function displayFreightComponent(amount) {
   return amount == null ? '-' : Number(amount).toFixed(2);
 }
 
-function calculateFreightAndHSD() {
-  const rtkm = parseFloat(document.getElementById('tanker-rtkm').value) || 0;
-  const rate = parseFloat(document.getElementById('tanker-rate').value) || 0;
-  const hsdLtr = parseFloat(document.getElementById('tanker-hsd-ltr').value) || 0;
-  const hsdRate = parseFloat(document.getElementById('tanker-hsd-rate').value) || 0;
-
-  const volume = Number(document.getElementById('tanker-volume-kl').value);
-  const ratePerKl = Number(document.getElementById('tanker-rate-per-kl').value);
-  const bfdz = (volume * rtkm * rate).toFixed(2);
-  const fdz = (volume * ratePerKl).toFixed(2);
-  document.getElementById('tanker-bfdz').value = bfdz;
-  document.getElementById('tanker-fdz').value = fdz;
-  const freight = (Number(bfdz) + Number(fdz)).toFixed(2);
-  const hsdAmount = (hsdLtr * hsdRate).toFixed(2);
-
-  document.getElementById('tanker-freight').value = freight;
-  document.getElementById('tanker-hsd-amount').value = hsdAmount;
+function isTonTanker(vehicle) {
+  return vehicle?.firm_name?.trim().toLowerCase() === 'city fuels bullet';
 }
 
-function handleLoadingPointChange(val) {
-  if (!val) return;
+function calculateFreightAndHSD() {
+  const field = name => document.getElementById('tanker-' + name);
+  const vehicle = state.vehicles.find(item => item.id === Number(field('vehicle-id').value));
+  const isTon = isTonTanker(vehicle);
+  const wasTon = !field('rate').readOnly;
+  const rtkm = Number(field('rtkm').value);
+  const volume = Number(field('volume-kl').value);
+  const isBfdz = rtkm <= 40;
+  let freight = null;
 
-  const point = (state.routePoints || []).find(p => (p.point_name === val || p.name === val));
-  if (!point) return;
-
-  const rtkmInput = document.getElementById('tanker-rtkm');
-  const rateInput = document.getElementById('tanker-rate');
-  const pumpInput = document.getElementById('tanker-pump');
-
-  if (rtkmInput) rtkmInput.value = point.default_rtkm;
-  if (rateInput && point.default_rate !== null && point.default_rate !== undefined) {
-    rateInput.value = point.default_rate;
+  for (const name of ['volume-kl', 'rate-per-kl', 'bfdz', 'fdz']) {
+    field(name).closest('.form-group').hidden = isTon;
   }
-  if (pumpInput && point.pump_station) {
-    pumpInput.value = point.pump_station;
+  field('tonnage').closest('.form-group').hidden = !isTon;
+  field('rate-label').textContent = isTon ? 'Ton Rate' : 'BFDZ Rate';
+  field('rate').readOnly = !isTon;
+  field('rate').closest('.form-group').hidden = !isTon && !isBfdz;
+  field('rate-per-kl').closest('.form-group').hidden = isTon || isBfdz;
+  field('volume-kl').setCustomValidity('');
+  field('bfdz').value = '';
+  field('fdz').value = '';
+
+  if (isTon) {
+    if (!wasTon) field('rate').value = '';
+    const tonnage = Number(field('tonnage').value);
+    const rate = Number(field('rate').value);
+    if (tonnage > 0 && rate > 0) freight = tonnage * rate * rtkm;
+  } else {
+    const baseRange = volume >= 12 && volume <= 14;
+    const rate = isBfdz
+      ? (baseRange ? 3.808411 : volume >= 19 ? 2.974878 : null)
+      : (baseRange ? 145.090208 : volume >= 18 ? 195.577599 : null);
+    field('rate').value = isBfdz ? rate ?? '' : '';
+    field('rate-per-kl').value = isBfdz ? '' : rate ?? '';
+    if (rate === null && vehicle) {
+      field('volume-kl').setCustomValidity('No rate configured for this vehicle volume');
+    }
+    if (rate !== null) {
+      freight = volume * rate * (isBfdz ? rtkm : 1);
+      field(isBfdz ? 'bfdz' : 'fdz').value = freight.toFixed(2);
+    }
   }
 
-  // Recalculate freight and HSD immediately
+  field('freight').value = freight === null ? '' : freight.toFixed(2);
+  field('hsd-amount').value = (Number(field('hsd-ltr').value) * Number(field('hsd-rate').value)).toFixed(2);
+}
+
+function selectedTankerRoute() {
+  const find = name => {
+    const id = Number(document.getElementById(name).value);
+    return (state.routePoints || []).find(point => point.id === id);
+  };
+  return [find('tanker-loading-point'), find('tanker-unloading-point')];
+}
+
+function applyTankerRoute() {
+  const [loading, unloading] = selectedTankerRoute();
+  const distance = document.getElementById('tanker-rtkm');
+  const paired = Boolean(loading && unloading);
+  const pair = (state.routePairs || []).find(
+    item => item.loading_id === loading?.id && item.unloading_id === unloading?.id
+  );
+  distance.readOnly = !paired;
+  distance.value = paired ? pair?.rtkm ?? '' : (loading || unloading)?.default_rtkm ?? '';
+  document.getElementById('save-route-pair').hidden = !paired;
   calculateFreightAndHSD();
-  showToast(`Auto-fetched RTKM: ${point.default_rtkm} km`, 'info');
+}
+
+async function saveTankerRoutePair() {
+  const [loading, unloading] = selectedTankerRoute();
+  const rtkm = Number(document.getElementById('tanker-rtkm').value);
+  if (!loading || !unloading || rtkm <= 0) {
+    showToast('Select both points and enter a positive RTKM', 'error');
+    return;
+  }
+  try {
+    const response = await fetch(`${API_BASE}/route-points/pairs`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${state.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ loading_id: loading.id, unloading_id: unloading.id, rtkm })
+    });
+    if (!response.ok) throw new Error((await response.json()).message || 'Could not save route RTKM');
+    await loadRoutePoints();
+    showToast('Route pair RTKM saved', 'success');
+  } catch (error) {
+    showToast(error.message, 'error');
+  }
 }
 
 async function handleCreateTankerReport(e) {
   e.preventDefault();
+  const [loading, unloading] = selectedTankerRoute();
+  if (!loading && !unloading) {
+    showToast('Select a loading or unloading point', 'error');
+    return;
+  }
   const payload = {
+    loading_point_id: loading?.id,
+    unloading_point_id: unloading?.id,
     report_date: document.getElementById('tanker-date').value,
     vehicle_id: parseInt(document.getElementById('tanker-vehicle-id').value),
-    ul_point: document.getElementById('tanker-ul-point').value,
+    ul_point: (loading || unloading).name,
     rtkm: parseFloat(document.getElementById('tanker-rtkm').value) || 0,
     rate: parseFloat(document.getElementById('tanker-rate').value) || 0,
     rate_per_kl: Number(document.getElementById('tanker-rate-per-kl').value),
     pump: document.getElementById('tanker-pump').value,
     hsd_ltr: parseFloat(document.getElementById('tanker-hsd-ltr').value) || 0,
     hsd_rate: parseFloat(document.getElementById('tanker-hsd-rate').value) || 0,
-    hsd_amount: parseFloat(document.getElementById('tanker-hsd-amount').value) || 0,
-    khuraki: parseFloat(document.getElementById('tanker-khuraki').value) || 0
+    hsd_amount: parseFloat(document.getElementById('tanker-hsd-amount').value) || 0
   };
 
   const vehicle = state.vehicles.find(item => item.id === payload.vehicle_id);
   const volume = Number(document.getElementById('tanker-volume-kl').value);
-  if (volume !== vehicle?.volume_kl) payload.volume_kl = volume;
+  if (isTonTanker(vehicle)) {
+    payload.tonnage = Number(document.getElementById('tanker-tonnage').value);
+    if (payload.tonnage <= 0 || payload.rate <= 0) {
+      showToast('Enter the tonnage and Ton freight rate', 'error');
+      return;
+    }
+  } else if (volume !== vehicle?.volume_kl) {
+    payload.volume_kl = volume;
+  }
 
   try {
     const res = await fetch(`${API_BASE}/tanker-reports`, {
@@ -941,7 +1045,10 @@ async function handleCreateTankerReport(e) {
     if (vehicle && payload.volume_kl !== undefined) vehicle.volume_kl = payload.volume_kl;
     showToast('Tanker report entry saved!', 'success');
     document.getElementById('form-tanker-report').reset();
+    filterTankerVehicles();
+    await loadTankerPumpSuggestions();
     document.getElementById('tanker-date').value = new Date().toISOString().split('T')[0];
+    loadTankerVehicleVolume();
     await loadTankerReports();
     await loadRoutePoints();
   } catch (err) {
@@ -969,6 +1076,7 @@ async function loadTankerReports() {
 }
 
 function renderTankerReportsTable(reports) {
+  state.tankerReports = reports || [];
   const tbody = document.getElementById('tbody-tanker-reports');
   if (!reports || reports.length === 0) {
     tbody.innerHTML = `<tr><td colspan="13" style="text-align: center; color: var(--color-text-muted);">No tanker entries recorded for this filter.</td></tr>`;
@@ -989,9 +1097,91 @@ function renderTankerReportsTable(reports) {
       <td>${r.pump || '-'}</td>
       <td>${r.hsd_ltr}</td>
       <td>₹${r.hsd_amount.toLocaleString()}</td>
-      <td>₹${r.khuraki.toLocaleString()}</td>
+      <td>${state.user?.role === 'master'
+        ? `<button type="button" class="btn btn-secondary btn-sm" onclick="openTankerEdit(${r.id})">Request Edit</button>`
+        : '-'}</td>
     </tr>
   `).join('');
+}
+
+function updateTankerEditUnit(form) {
+  const vehicle = state.vehicles.find(item => item.id === Number(form.elements.vehicle_id.value));
+  const ton = isTonTanker(vehicle);
+  for (const [name, visible] of [['volume_kl', !ton], ['tonnage', ton], ['rate', ton]]) {
+    const input = form.elements.namedItem(name);
+    input.disabled = !visible || form.elements.rtkm.readOnly;
+    input.closest('label').hidden = !visible;
+  }
+}
+
+function openTankerEdit(reportId) {
+  const report = state.tankerReports.find(item => item.id === reportId);
+  if (!report) return;
+  const dialog = document.getElementById('tanker-edit-dialog');
+  const form = dialog.querySelector('form');
+  form.dataset.reportId = report.id;
+  for (const name of ['report_date', 'ul_point', 'rtkm', 'pump', 'hsd_ltr', 'hsd_rate']) {
+    form.elements.namedItem(name).value = report[name] ?? '';
+  }
+  form.elements.namedItem('rtkm').readOnly =
+    report.tonnage == null && (report.volume_kl == null || (report.bfdz != null && report.fdz != null));
+  const vehicle = form.elements.vehicle_id;
+  vehicle.replaceChildren(...state.vehicles.map(item => new Option(item.vehicle_number, item.id)));
+  if (!state.vehicles.some(item => item.id === report.vehicle_id)) {
+    vehicle.add(new Option(report.vehicle_number || String(report.vehicle_id), report.vehicle_id));
+  }
+  vehicle.value = report.vehicle_id;
+  vehicle.disabled = form.elements.rtkm.readOnly;
+  for (const [name, type] of [['loading_point_id', 'LOADING'], ['unloading_point_id', 'UNLOADING']]) {
+    const select = form.elements.namedItem(name);
+    select.replaceChildren(new Option('Keep current route unless selecting a point', ''));
+    for (const point of state.routePoints || []) {
+      if (point.point_type === type || point.point_type === 'BOTH') select.add(new Option(point.name, point.id));
+    }
+    select.disabled = form.elements.rtkm.readOnly;
+  }
+  for (const name of ['volume_kl', 'tonnage', 'rate']) {
+    form.elements.namedItem(name).value = report[name] ?? '';
+  }
+  updateTankerEditUnit(form);
+  dialog.showModal();
+}
+
+async function submitTankerEdit(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const report = state.tankerReports.find(item => item.id === Number(form.dataset.reportId));
+  if (!report) return;
+  const payload = {};
+  for (const [name, value] of new FormData(form)) {
+    const original = report[name];
+    const input = form.elements.namedItem(name);
+    const numeric = input.type === 'number' || name.endsWith('_id');
+    if (numeric && value === '') continue;
+    const updated = numeric ? Number(value) : value.trim();
+    if (updated !== (original ?? '')) payload[name] = updated;
+  }
+  if (!Object.keys(payload).length) {
+    showToast('Change at least one report field', 'info');
+    return;
+  }
+
+  const submit = form.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  try {
+    const response = await fetch(`${API_BASE}/tanker-reports/${report.id}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${state.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!response.ok) throw new Error((await response.json()).message || 'Could not submit the edit request');
+    form.closest('dialog').close();
+    showToast('Edit request sent to the Admin', 'success');
+  } catch (error) {
+    showToast(error.message, 'error');
+  } finally {
+    submit.disabled = false;
+  }
 }
 
 // Change Password Modal Handlers
@@ -1880,31 +2070,38 @@ async function loadRoutePoints() {
     if (!res.ok) return;
 
     state.routePoints = await res.json();
+    if (state.user?.role === 'master') {
+      const pairs = await fetch(`${API_BASE}/route-points/pairs`, {
+        headers: { Authorization: `Bearer ${state.token}` }
+      });
+      if (pairs.ok) state.routePairs = await pairs.json();
+    }
     populateRoutePointDropdown();
+    applyTankerRoute();
   } catch (err) {
     console.error('Failed to load route points', err);
   }
 }
 
 function populateRoutePointDropdown() {
-  const select = document.getElementById('tanker-ul-point');
-  if (!select) return;
-
-  const currentVal = select.value;
-  select.innerHTML = `<option value="">-- Select Loading / Unloading Point --</option>` +
-    (state.routePoints || []).map(p => {
-      const pName = p.point_name || p.name;
-      return `
-        <option value="${pName}" data-rtkm="${p.default_rtkm}" data-rate="${p.default_rate !== null && p.default_rate !== undefined ? p.default_rate : ''}" data-pump="${p.pump_station || ''}">
-          ${pName} (${p.default_rtkm} RTKM)
-        </option>
-      `;
-    }).join('');
-
-  if (currentVal) select.value = currentVal;
+  for (const [id, type] of [['tanker-loading-point', 'LOADING'], ['tanker-unloading-point', 'UNLOADING']]) {
+    const select = document.getElementById(id);
+    const selected = select.value;
+    const names = new Set();
+    select.replaceChildren(new Option('Select point', ''));
+    for (const point of state.routePoints || []) {
+      const name = point.name.trim().toLowerCase();
+      if ((point.point_type === type || point.point_type === 'BOTH') && !names.has(name)) {
+        names.add(name);
+        select.add(new Option(point.name, point.id));
+      }
+    }
+    select.value = selected;
+  }
 }
 
-function openAddRoutePointModal() {
+function openAddRoutePointModal(type) {
+  if (type) document.getElementById('point-type').value = type;
   const modal = document.getElementById('modal-add-route-point');
   if (modal) modal.classList.add('active');
 }
@@ -1953,12 +2150,9 @@ async function handleCreateRoutePointSubmit(e) {
     closeAddRoutePointModal();
     await loadRoutePoints();
 
-    // Auto-select in tanker form and trigger auto-fetch
-    const select = document.getElementById('tanker-ul-point');
-    if (select) {
-      select.value = createdName;
-      handleLoadingPointChange(createdName);
-    }
+    const selector = point_type === 'UNLOADING' ? 'tanker-unloading-point' : 'tanker-loading-point';
+    document.getElementById(selector).value = created.id;
+    applyTankerRoute();
   } catch (err) {
     showToast(err.message, 'error');
   }
