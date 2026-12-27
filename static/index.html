@@ -464,34 +464,37 @@
             <div class="form-grid">
               <div class="form-group">
                 <label>Date *</label>
-                <input type="date" id="tanker-date" class="form-control" required>
+                <input type="date" id="tanker-date" onchange="this.blur()" class="form-control" required>
               </div>
 
               <div class="form-group">
                 <label>Vehicle *</label>
+                <input type="search" id="tanker-vehicle-search" class="form-control" aria-label="Search by vehicle number" placeholder="Search by vehicle number" oninput="filterTankerVehicles()">
                 <select id="tanker-vehicle-id" onchange="loadTankerVehicleVolume()" class="form-control" required>
                   <option value="">-- Select Tanker --</option>
                 </select>
               </div>
 
               <div class="form-group">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                  <label>U/L Point (Loading/Unloading) *</label>
-                  <button type="button" class="btn btn-secondary btn-sm" style="padding: 0.15rem 0.5rem; font-size: 0.75rem;" onclick="openAddRoutePointModal()">+ Add Point</button>
-                </div>
-                <select id="tanker-ul-point" class="form-control" required onchange="handleLoadingPointChange(this.value)">
-                  <option value="">-- Select Loading / Unloading Point --</option>
-                </select>
+                <label for="tanker-loading-point">Loading Point</label>
+                <select id="tanker-loading-point" class="form-control" onchange="applyTankerRoute()"></select>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="openAddRoutePointModal('LOADING')">Add Loading Point</button>
+              </div>
+              <div class="form-group">
+                <label for="tanker-unloading-point">Unloading Point</label>
+                <select id="tanker-unloading-point" class="form-control" onchange="applyTankerRoute()"></select>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="openAddRoutePointModal('UNLOADING')">Add Unloading Point</button>
               </div>
 
               <div class="form-group">
                 <label>RTKM (Round Trip KM) *</label>
-                <input type="number" step="0.1" id="tanker-rtkm" class="form-control" placeholder="265.6" required oninput="calculateFreightAndHSD()">
+                <input type="number" step="0.1" id="tanker-rtkm" class="form-control" min="0" oninput="calculateFreightAndHSD()">
+                <button type="button" id="save-route-pair" class="btn btn-secondary btn-sm" hidden onclick="saveTankerRoutePair()">Save Pair RTKM</button>
               </div>
 
               <div class="form-group">
-                <label>Rate (per KM) *</label>
-                <input type="number" step="0.000001" id="tanker-rate" class="form-control" placeholder="3.559476" required oninput="calculateFreightAndHSD()">
+                <label for="tanker-rate" id="tanker-rate-label">BFDZ Rate</label>
+                <input type="number" step="0.000001" id="tanker-rate" class="form-control" min="0" readonly oninput="calculateFreightAndHSD()">
               </div>
 
               <div class="form-group">
@@ -500,11 +503,11 @@
               </div>
               <div class="form-group">
                 <label for="tanker-volume-kl">Vehicle Volume (KL)</label>
-                <input id="tanker-volume-kl" class="form-control" type="number" min="0.001" step="any" required oninput="calculateFreightAndHSD()">
+                <input id="tanker-volume-kl" class="form-control" type="number" min="0" step="any" value="0" oninput="calculateFreightAndHSD()">
               </div>
               <div class="form-group">
                 <label for="tanker-rate-per-kl">Rate per KL (&#8377;)</label>
-                <input id="tanker-rate-per-kl" class="form-control" type="number" min="0" step="any" required oninput="calculateFreightAndHSD()">
+                <input id="tanker-rate-per-kl" class="form-control" type="number" readonly oninput="calculateFreightAndHSD()">
               </div>
               <div class="form-group">
                 <label for="tanker-bfdz">BFDZ (&#8377;)</label>
@@ -517,7 +520,8 @@
 
               <div class="form-group">
                 <label>Pump Station</label>
-                <input type="text" id="tanker-pump" class="form-control" placeholder="Pakuria KSK">
+                <input type="text" id="tanker-pump" class="form-control" placeholder="Pakuria KSK" list="tanker-pump-options" onchange="applyTankerPumpRate()">
+                <datalist id="tanker-pump-options"></datalist>
               </div>
 
               <div class="form-group">
@@ -536,8 +540,8 @@
               </div>
 
               <div class="form-group">
-                <label>Khuraki (Ad Hoc Expense) ₹</label>
-                <input type="number" step="0.01" id="tanker-khuraki" class="form-control" value="0">
+                <label for="tanker-tonnage">Tonnage</label>
+                <input type="number" step="any" min="0" id="tanker-tonnage" class="form-control" oninput="calculateFreightAndHSD()">
               </div>
             </div>
 
@@ -583,7 +587,7 @@
                 <th>Pump</th>
                 <th>HSD Ltr</th>
                 <th>HSD Amt (₹)</th>
-                <th>Khuraki (₹)</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody id="tbody-tanker-reports">
@@ -1388,5 +1392,27 @@
   <div id="toast-container"></div>
 
   <script src="/static/app.js?v=20260929_1318"></script>
+<dialog id="tanker-edit-dialog" class="card" style="margin:auto; width:min(46rem, 95vw); max-height:90vh; padding:1.25rem; overflow:auto">
+  <form onsubmit="submitTankerEdit(event)">
+    <h3>Request Tanker Report Edit</h3>
+    <div class="form-grid">
+      <label>Date <input class="form-control" name="report_date" type="date" required></label>
+      <label>Vehicle <select class="form-control" name="vehicle_id" onchange="updateTankerEditUnit(this.form)"></select></label>
+      <label>Loading Point <select class="form-control" name="loading_point_id"></select></label>
+      <label>Unloading Point <select class="form-control" name="unloading_point_id"></select></label>
+      <label>Vehicle Volume (KL) <input class="form-control" name="volume_kl" type="number" min="0.001" step="any"></label>
+      <label>Tonnage <input class="form-control" name="tonnage" type="number" min="0.001" step="any"></label>
+      <label>Ton Rate <input class="form-control" name="rate" type="number" min="0.000001" step="any"></label>
+      <label>Route <input class="form-control" name="ul_point" maxlength="150" required></label>
+      <label>RTKM <input class="form-control" name="rtkm" type="number" min="0" step="any" required></label>
+      <label>Pump <input class="form-control" name="pump" list="tanker-pump-options"></label>
+      <label>HSD Litres <input class="form-control" name="hsd_ltr" type="number" min="0" step="any" required></label>
+      <label>HSD Rate <input class="form-control" name="hsd_rate" type="number" min="0" step="any" required></label>
+    </div>
+    <button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Cancel</button>
+    <button type="submit" class="btn btn-primary">Send for Approval</button>
+  </form>
+</dialog>
+
 </body>
 </html>

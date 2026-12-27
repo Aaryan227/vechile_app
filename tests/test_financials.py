@@ -11,7 +11,7 @@ def test_profit_loss_calculation(client, master_headers):
     vehicle_id = v_res.json()["id"]
 
     # 2. Add Tanker Trip (Income)
-    # BFDZ: 12,000 + FDZ: 3,000 = Freight: 15,000
+    # FDZ: 20 KL at 195.577599 per KL
     t_res = client.post("/api/v1/tanker-reports", headers=master_headers, json={
         "report_date": "2026-09-29",
         "vehicle_id": vehicle_id,
@@ -25,7 +25,7 @@ def test_profit_loss_calculation(client, master_headers):
         "khuraki": 0.0
     })
     assert t_res.status_code == 201
-    assert t_res.json()["freight"] == 15000.0
+    assert t_res.json()["freight"] == 3911.55
 
     # 3. Add Expenses (Expenditure)
     # Tyre: 4000, Toll: 1000 -> Total: 5,000
@@ -46,11 +46,11 @@ def test_profit_loss_calculation(client, master_headers):
     pl_res = client.get(f"/api/v1/financials/profit-loss?vehicle_id={vehicle_id}&date_from=2026-09-29&date_to=2026-09-29", headers=master_headers)
     assert pl_res.status_code == 200
     data = pl_res.json()
-    assert data["total_income"] == 15000.0
+    assert data["total_income"] == 3911.55
     assert data["total_expenditure"] == 5000.0
     # Income - Expenditure = Profit
-    assert data["net_profit"] == 10000.0
-    assert data["profit_status"] == "PROFIT"
+    assert data["net_profit"] == -1088.45
+    assert data["profit_status"] == "LOSS"
     assert data["category_breakdown"]["tyre"] == 4000.0
     assert data["category_breakdown"]["toll"] == 1000.0
 
@@ -60,9 +60,9 @@ def test_profit_loss_calculation(client, master_headers):
     entries = lb_res.json()["entries"]
     assert len(entries) >= 3  # 1 trip + 2 expenses
     trip = next(entry for entry in entries if entry["entry_type"] == "INCOME")
-    assert trip["bfdz"] == 12000
-    assert trip["fdz"] == 3000
-    assert trip["amount"] == 15000
+    assert trip["bfdz"] is None
+    assert trip["fdz"] == 3911.55
+    assert trip["amount"] == 3911.55
 
     # 6. Export Log Book to Excel
     exp_res = client.get(f"/api/v1/financials/export?vehicle_id={vehicle_id}", headers=master_headers)

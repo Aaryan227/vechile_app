@@ -6,8 +6,13 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.db.models.user import User
-from app.core.dependencies import get_current_master, get_current_master_or_admin
-from app.schemas.tanker_report import TankerReportCreate, TankerReportUpdate, TankerReportResponse
+from app.core.dependencies import get_current_admin, get_current_master, get_current_master_or_admin
+from app.schemas.tanker_report import (
+    TankerEditDecision, TankerEditRequestResponse, TankerReportCreate,
+    TankerReportUpdate, TankerReportResponse,
+)
+from app.db.models.tanker_report import TankerReportEditRequest
+from app.core.exceptions import NotFoundException
 from app.services import tanker_report_service, export_service, vehicle_service
 
 router = APIRouter(prefix="/tanker-reports", tags=["Tanker Daily Reports"])
@@ -74,6 +79,15 @@ def list_tanker_reports(
     )
     return [populate_tanker_response(db, r) for r in reports]
 
+@router.get("/pump-suggestions")
+def list_pump_suggestions(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_master),
+):
+    """List recorded pumps with their latest rate from a refuelling entry."""
+    return tanker_report_service.get_pump_suggestions(db)
+
+
 @router.get("/{report_id}", response_model=TankerReportResponse)
 def get_tanker_report(
     report_id: int,
@@ -84,16 +98,47 @@ def get_tanker_report(
     report = tanker_report_service.get_tanker_report_by_id(db, report_id)
     return populate_tanker_response(db, report)
 
-@router.patch("/{report_id}", response_model=TankerReportResponse)
+@router.get("/edit-requests/pending", response_model=List[TankerEditRequestResponse])
+def list_pending_tanker_edits(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_admin),
+):
+    return db.query(TankerReportEditRequest).filter_by(status="PENDING").order_by(
+        TankerReportEditRequest.created_at.desc()
+    ).all()
+
+
+@router.get("/edit-requests/{request_id}", response_model=TankerEditRequestResponse)
+def get_tanker_edit(
+    request_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_admin),
+):
+    request = db.get(TankerReportEditRequest, request_id)
+    if request is None:
+        raise NotFoundException("Tanker edit request not found")
+    return request
+
+
+@router.post("/edit-requests/{request_id}/decision", response_model=TankerEditRequestResponse)
+def review_tanker_edit(
+    request_id: int,
+    data: TankerEditDecision,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_admin),
+):
+    return tanker_report_service.review_tanker_edit(db, request_id, data.decision, current_user.id)
+
+
+@router.patch("/{report_id}", response_model=TankerEditRequestResponse, status_code=status.HTTP_202_ACCEPTED)
 def update_tanker_report(
     report_id: int,
     data: TankerReportUpdate,
     db: Session = Depends(get_db),
     master: User = Depends(get_current_master)
 ):
-    """Master endpoint to update a tanker report."""
-    updated = tanker_report_service.update_tanker_report(db, report_id, data, master.id)
-    return populate_tanker_response(db, updated)
+    """Submit proposed changes for Admin approval."""
+    return tanker_report_service.request_tanker_edit(db, report_id, data, master.id)
 
 @router.delete("/{report_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_tanker_report(

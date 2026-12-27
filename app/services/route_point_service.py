@@ -1,9 +1,9 @@
 from datetime import datetime, timezone
 from typing import List, Optional
 from sqlalchemy.orm import Session
-from app.db.models.route_point import RoutePoint
+from app.db.models.route_point import RoutePair, RoutePoint
 from app.schemas.route_point import RoutePointCreate, RoutePointUpdate
-from app.core.exceptions import NotFoundException, ConflictException
+from app.core.exceptions import BadRequestException, NotFoundException, ConflictException
 
 def get_or_create_route_point(db: Session, data: RoutePointCreate) -> RoutePoint:
     name_clean = data.name.strip()
@@ -55,3 +55,21 @@ def update_route_point(db: Session, point_id: int, data: RoutePointUpdate) -> Ro
     db.commit()
     db.refresh(point)
     return point
+def resolve_tanker_route(
+    db: Session, loading_id: Optional[int], unloading_id: Optional[int]
+) -> tuple[str, float]:
+    loading = db.get(RoutePoint, loading_id) if loading_id else None
+    unloading = db.get(RoutePoint, unloading_id) if unloading_id else None
+    if loading_id and (loading is None or loading.point_type not in {"LOADING", "BOTH"}):
+        raise BadRequestException("Select a valid loading point")
+    if unloading_id and (unloading is None or unloading.point_type not in {"UNLOADING", "BOTH"}):
+        raise BadRequestException("Select a valid unloading point")
+    if loading and unloading:
+        pair = db.get(RoutePair, (loading.id, unloading.id))
+        if pair is None:
+            raise BadRequestException("No RTKM configured for this route pair")
+        return f"{loading.name} → {unloading.name}", pair.rtkm
+    point = loading or unloading
+    if point is None:
+        raise BadRequestException("Select a loading or unloading point")
+    return point.name, point.default_rtkm

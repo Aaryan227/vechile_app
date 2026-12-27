@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, Float, DateTime
+from sqlalchemy import Column, Integer, String, Float, DateTime, ForeignKey
 from app.db.session import Base
 
 class RoutePoint(Base):
@@ -13,3 +13,11 @@ class RoutePoint(Base):
     pump_station = Column(String(150), nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+class RoutePair(Base):
+    __tablename__ = "route_pairs"
+
+    loading_id = Column(Integer, ForeignKey("route_points.id"), primary_key=True)
+    unloading_id = Column(Integer, ForeignKey("route_points.id"), primary_key=True)
+    rtkm = Column(Float, nullable=False)
