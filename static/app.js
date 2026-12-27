@@ -912,7 +912,7 @@ function calculateFreightAndHSD() {
   const wasTon = !field('rate').readOnly;
   const rtkm = Number(field('rtkm').value);
   const volume = Number(field('volume-kl').value);
-  const isBfdz = rtkm <= 40;
+  const isBfdz = rtkm > 40;
   let freight = null;
 
   for (const name of ['volume-kl', 'rate-per-kl', 'bfdz', 'fdz']) {

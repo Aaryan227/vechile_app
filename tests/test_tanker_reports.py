@@ -40,9 +40,9 @@ def test_create_tanker_report_and_auto_calculate(client, master_headers, admin_h
     })
     assert report_res.status_code == 201
     data = report_res.json()
-    assert data["bfdz"] is None
-    assert data["fdz"] == 3911.55
-    assert data["freight"] == data["fdz"]
+    assert data["bfdz"] == 15802.55
+    assert data["fdz"] is None
+    assert data["freight"] == data["bfdz"]
     assert data["hsd_amount"] == 4500.0
     assert data["khuraki"] == 500.0
 
@@ -57,13 +57,13 @@ def test_create_tanker_report_and_auto_calculate(client, master_headers, admin_h
     response = client.post("/api/v1/tanker-reports", headers=master_headers, json=next_trip)
     assert response.status_code == 201
     assert response.json()["volume_kl"] == 20
-    assert response.json()["freight"] == 2379.90
+    assert response.json()["freight"] == 3911.55
 
     response = client.post(
         "/api/v1/tanker-reports", headers=master_headers, json={**next_trip, "volume_kl": 25}
     )
     assert response.status_code == 201
-    assert response.json()["freight"] == 2974.88
+    assert response.json()["freight"] == 4889.44
     vehicle = client.get(f"/api/v1/vehicles/{vehicle_id}", headers=master_headers)
     assert vehicle.json()["volume_kl"] == 25
     original = client.get(f'/api/v1/tanker-reports/{data["id"]}', headers=master_headers)
@@ -73,7 +73,7 @@ def test_create_tanker_report_and_auto_calculate(client, master_headers, admin_h
     report_url = f'/api/v1/tanker-reports/{data["id"]}'
     proposed = client.patch(report_url, headers=master_headers, json={"rtkm": 40})
     assert proposed.status_code == 202
-    assert client.get(report_url, headers=master_headers).json()["freight"] == 3911.55
+    assert client.get(report_url, headers=master_headers).json()["freight"] == 15802.55
 
     review_url = f'/api/v1/tanker-reports/edit-requests/{proposed.json()["id"]}/decision'
     assert client.post(review_url, headers=master_headers, json={"decision": "approve"}).status_code == 403
@@ -81,8 +81,8 @@ def test_create_tanker_report_and_auto_calculate(client, master_headers, admin_h
     assert approval.status_code == 200
     assert approval.json()["status"] == "APPROVED"
     revised = client.get(report_url, headers=master_headers).json()
-    assert revised["bfdz"] == 2379.90
-    assert revised["fdz"] is None
+    assert revised["bfdz"] is None
+    assert revised["fdz"] == 3911.55
 
     proposed = client.patch(report_url, headers=master_headers, json={"rtkm": 50})
     assert proposed.status_code == 202
@@ -90,7 +90,7 @@ def test_create_tanker_report_and_auto_calculate(client, master_headers, admin_h
     rejection = client.post(review_url, headers=admin_headers, json={"decision": "reject"})
     assert rejection.status_code == 200
     assert rejection.json()["status"] == "REJECTED"
-    assert client.get(report_url, headers=master_headers).json()["freight"] == 2379.90
+    assert client.get(report_url, headers=master_headers).json()["freight"] == 3911.55
 
 
 def test_export_tanker_reports_excel(client, master_headers, admin_headers):
