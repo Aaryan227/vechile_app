@@ -894,6 +894,7 @@ function loadTankerVehicleVolume() {
   const vehicle = state.vehicles.find(item => item.id === vehicleId);
   document.getElementById('tanker-volume-kl').value = vehicle?.volume_kl ?? 0;
   calculateFreightAndHSD();
+  applyTankerPointRate();
 }
 
 function displayFreightComponent(amount) {
@@ -901,7 +902,7 @@ function displayFreightComponent(amount) {
 }
 
 function isTonTanker(vehicle) {
-  return vehicle?.firm_name?.trim().toLowerCase() === 'city fuels bullet';
+  return ['city fuels bullet', 'city fules bullet'].includes(vehicle?.firm_name?.trim().toLowerCase());
 }
 
 function calculateFreightAndHSD() {
@@ -959,6 +960,16 @@ function selectedTankerRoute() {
   return [find('tanker-loading-point'), find('tanker-unloading-point')];
 }
 
+function applyTankerPointRate() {
+  const rate = document.getElementById('tanker-rate');
+  if (rate.readOnly) return;
+
+  const [loading, unloading] = selectedTankerRoute();
+  const rates = new Set([loading?.default_rate, unloading?.default_rate].filter(value => value > 0));
+  rate.value = rates.size === 1 ? [...rates][0] : '';
+  calculateFreightAndHSD();
+}
+
 function applyTankerRoute() {
   const [loading, unloading] = selectedTankerRoute();
   const distance = document.getElementById('tanker-rtkm');
@@ -970,6 +981,7 @@ function applyTankerRoute() {
   distance.value = paired ? pair?.rtkm ?? '' : (loading || unloading)?.default_rtkm ?? '';
   document.getElementById('save-route-pair').hidden = !paired;
   calculateFreightAndHSD();
+  applyTankerPointRate();
 }
 
 async function saveTankerRoutePair() {
