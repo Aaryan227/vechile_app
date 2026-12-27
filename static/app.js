@@ -2335,9 +2335,8 @@ function renderFinancialMetrics(data) {
   if (elMargin) elMargin.innerText = `${data.profit_margin_percent || 0}%`;
   if (elRtkm) elRtkm.innerText = `${Number(data.total_rtkm || 0).toLocaleString('en-IN')} RTKM Covered`;
 
-  // Render 8 categories breakdown pills
   const catBreakdown = data.category_breakdown || {};
-  const categories = ['tyre', 'battery', 'maintenance', 'salary', 'khuraki', 'toll', 'road_tax', 'others'];
+  const categories = ['tyre', 'battery', 'maintenance', 'salary', 'khuraki', 'toll', 'road_tax', 'hsd', 'others'];
   categories.forEach(cat => {
     const el = document.getElementById(`cat-amt-${cat}`);
     if (el) {
