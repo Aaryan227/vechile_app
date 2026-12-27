@@ -36,7 +36,7 @@ def create_tanker_report(db: Session, data: TankerReportCreate, user_id: int) ->
         ul_point, rtkm = resolve_tanker_route(db, data.loading_point_id, data.unloading_point_id)
 
     firm_name = vehicle.firm.name.strip().casefold() if vehicle.firm else ""
-    is_ton_trip = firm_name == "city fuels bullet"
+    is_ton_trip = firm_name in {"city fuels bullet", "city fules bullet"}
     volume_kl = None
     rate = data.rate
     rate_per_kl = None
@@ -184,7 +184,7 @@ def update_tanker_report(db: Session, report_id: int, data: TankerReportUpdate, 
         if vehicle is None:
             raise NotFoundException("Specified vehicle not found")
         firm_name = vehicle.firm.name.strip().casefold() if vehicle.firm else ""
-        if firm_name == "city fuels bullet":
+        if firm_name in {"city fuels bullet", "city fules bullet"}:
             tonnage = update_data.get("tonnage", None if vehicle_changed else report.tonnage)
             rate = update_data.get("rate", report.rate)
             if tonnage is None or rate <= 0:
