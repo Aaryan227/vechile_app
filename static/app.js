@@ -984,9 +984,9 @@ function applyTankerRoute() {
   applyTankerPointRate();
 }
 
-async function saveTankerRoutePair() {
+async function saveTankerRoutePair(defaultDistance) {
   const [loading, unloading] = selectedTankerRoute();
-  const rtkm = Number(document.getElementById('tanker-rtkm').value);
+  const rtkm = defaultDistance ?? Number(document.getElementById('tanker-rtkm').value);
   if (!loading || !unloading || rtkm <= 0) {
     showToast('Select both points and enter a positive RTKM', 'error');
     return;
@@ -2114,6 +2114,10 @@ function populateRoutePointDropdown() {
 
 function openAddRoutePointModal(type) {
   if (type) document.getElementById('point-type').value = type;
+  const [loading, unloading] = selectedTankerRoute();
+  const opposite = type === 'UNLOADING' ? loading : type === 'LOADING' ? unloading : null;
+  document.getElementById('point-default-rtkm').value = opposite?.default_rtkm ?? '';
+  document.getElementById('point-default-rate').value = opposite?.default_rate ?? '';
   const modal = document.getElementById('modal-add-route-point');
   if (modal) modal.classList.add('active');
 }
@@ -2165,6 +2169,8 @@ async function handleCreateRoutePointSubmit(e) {
     const selector = point_type === 'UNLOADING' ? 'tanker-unloading-point' : 'tanker-loading-point';
     document.getElementById(selector).value = created.id;
     applyTankerRoute();
+    const [loading, unloading] = selectedTankerRoute();
+    if (loading && unloading) await saveTankerRoutePair(default_rtkm);
   } catch (err) {
     showToast(err.message, 'error');
   }
