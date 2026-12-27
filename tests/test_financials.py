@@ -20,8 +20,8 @@ def test_profit_loss_calculation(client, master_headers):
         "rate": 2.0,
         "volume_kl": 20,
         "rate_per_kl": 150,
-        "hsd_ltr": 0.0,
-        "hsd_rate": 0.0,
+        "hsd_ltr": 10.0,
+        "hsd_rate": 95.0,
         "khuraki": 0.0
     })
     assert t_res.status_code == 201
@@ -47,9 +47,16 @@ def test_profit_loss_calculation(client, master_headers):
     assert pl_res.status_code == 200
     data = pl_res.json()
     assert data["total_income"] == 3911.55
-    assert data["total_expenditure"] == 5000.0
+    assert data["total_expenditure"] == 5950.0
     # Income - Expenditure = Profit
-    assert data["net_profit"] == -1088.45
+    assert data["net_profit"] == -2038.45
+    assert data["category_breakdown"]["hsd"] == 950.0
+    fleet = client.get(
+        "/api/v1/financials/profit-loss?date_from=2026-09-29&date_to=2026-09-29",
+        headers=master_headers,
+    )
+    assert fleet.status_code == 200
+    assert fleet.json()["total_expenditure"] == 5950.0
     assert data["profit_status"] == "LOSS"
     assert data["category_breakdown"]["tyre"] == 4000.0
     assert data["category_breakdown"]["toll"] == 1000.0
@@ -58,7 +65,9 @@ def test_profit_loss_calculation(client, master_headers):
     lb_res = client.get(f"/api/v1/financials/log-book?vehicle_id={vehicle_id}", headers=master_headers)
     assert lb_res.status_code == 200
     entries = lb_res.json()["entries"]
-    assert len(entries) >= 3  # 1 trip + 2 expenses
+    fuel = next(entry for entry in entries if entry["category"] == "hsd")
+    assert fuel["entry_type"] == "EXPENDITURE"
+    assert fuel["amount"] == 950.0
     trip = next(entry for entry in entries if entry["entry_type"] == "INCOME")
     assert trip["bfdz"] is None
     assert trip["fdz"] == 3911.55

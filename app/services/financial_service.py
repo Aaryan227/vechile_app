@@ -43,15 +43,11 @@ def get_profit_loss_summary(
         exp_query = exp_query.join(Vehicle, VehicleExpense.vehicle_id == Vehicle.id).filter(Vehicle.firm_id == firm_id)
 
     expenses = exp_query.all()
-    total_logged_expenses = sum(e.amount for e in expenses)
-
-    # Also calculate any trip-level diesel (HSD amount) if not logged separately in expense table
-    # To prevent double counting, if an expense already exists with trip_id, it is part of expenses
-    trip_hsd_total = sum(t.hsd_amount for t in trips if t.hsd_amount > 0)
     trip_khuraki_total = sum(t.khuraki for t in trips if t.khuraki > 0)
 
     # Category breakdown initialization for all 8 categories
     category_totals: Dict[str, float] = {cat.value: 0.0 for cat in ExpenseCategory}
+    category_totals["hsd"] = sum(t.hsd_amount for t in trips if t.hsd_amount > 0)
     for e in expenses:
         cat_key = e.category.value if hasattr(e.category, "value") else str(e.category)
         if cat_key in category_totals:
@@ -181,6 +177,18 @@ def get_log_book(
             fdz=t.fdz,
             reference_id=t.id
         ))
+        if t.hsd_amount > 0:
+            entries.append(LogBookEntry(
+                id=f"HSD-{t.id}",
+                entry_date=t.report_date,
+                vehicle_id=t.vehicle_id,
+                vehicle_number=veh_num,
+                firm_name=firm_str,
+                entry_type="EXPENDITURE",
+                category="hsd",
+                description=f"Tanker fuel at {t.pump}" if t.pump else "Tanker fuel",
+                amount=round(t.hsd_amount, 2),
+            ))
 
     for e in expenses:
         veh_num = e.vehicle.vehicle_number if e.vehicle else f"Vehicle #{e.vehicle_id}"
