@@ -5,7 +5,7 @@ from app.core.exceptions import BadRequestException
 
 def kl_freight_rate(volume_kl: float, rtkm: float) -> tuple[str, Decimal]:
     """Return the applicable freight category and configured rate."""
-    if rtkm <= 40:
+    if rtkm > 40:
         if 12 <= volume_kl <= 14:
             return "BFDZ", Decimal("3.808411")
         if volume_kl >= 19:
