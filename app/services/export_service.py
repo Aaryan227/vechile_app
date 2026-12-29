@@ -226,7 +226,7 @@ def export_log_book_to_excel(summary, entries: list) -> io.BytesIO:
             e.firm_name or "-",
             e.entry_type,
             e.category.capitalize(),
-            e.description or "",
+            e.export_description or e.description or "",
             income_val,
             expense_val,
             e.rtkm,
