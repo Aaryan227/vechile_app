@@ -178,7 +178,7 @@ def get_log_book(
             rtkm=t.rtkm,
             reference_id=t.id
         ))
-        if t.hsd_amount > 0:
+        if t.hsd_amount > 0 or t.hsd_ltr > 0:
             entries.append(LogBookEntry(
                 id=f"HSD-{t.id}",
                 entry_date=t.report_date,
@@ -189,6 +189,8 @@ def get_log_book(
                 category="hsd",
                 description=f"Tanker fuel at {t.pump}" if t.pump else "Tanker fuel",
                 amount=round(t.hsd_amount, 2),
+                fuel_litres=t.hsd_ltr,
+                fuel_cost=round(t.hsd_amount, 2),
             ))
 
     for e in expenses:
