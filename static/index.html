@@ -464,7 +464,7 @@
             <div class="form-grid">
               <div class="form-group">
                 <label>Date *</label>
-                <input type="date" id="tanker-date" onchange="this.blur()" class="form-control" required>
+                <input type="date" id="tanker-date" onchange="this.blur()" class="form-control">
               </div>
 
               <div class="form-group">
@@ -547,6 +547,7 @@
 
             <div style="margin-top: 1.25rem;">
               <button type="submit" class="btn btn-accent">Save Daily Entry</button>
+              <button type="button" class="btn btn-secondary" onclick="openTankerRateMatrix()">KL Rate Matrix</button>
             </div>
           </form>
         </div>
@@ -1418,5 +1419,18 @@
   </form>
 </dialog>
 
+<dialog id="tanker-rate-matrix" class="card" style="margin:auto; width:min(48rem, 95vw); max-height:90vh; padding:1.25rem; overflow:auto">
+  <form onsubmit="saveTankerRateMatrix(event)">
+    <h3>KL Rate Matrix</h3>
+    <p>Leave Maximum KL blank for an open-ended range.</p>
+    <table>
+      <thead><tr><th>Freight</th><th>Minimum KL</th><th>Maximum KL</th><th>Rate</th><th>Action</th></tr></thead>
+      <tbody id="tanker-rate-bands"></tbody>
+    </table>
+    <button type="button" class="btn btn-secondary" onclick="addTankerRateBand()">Add Range</button>
+    <button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Cancel</button>
+    <button type="submit" class="btn btn-primary">Save Rates</button>
+  </form>
+</dialog>
 </body>
 </html>

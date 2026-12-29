@@ -343,7 +343,7 @@ function switchTab(tabId) {
   if (tabId === 'vehicles') { loadFirms(); loadVehicles(); }
   if (tabId === 'documents') loadDocuments();
   if (tabId === 'taxes') loadTaxes();
-  if (tabId === 'tanker-reports') { loadRoutePoints(); loadTankerReports(); loadTankerPumpSuggestions(); }
+  if (tabId === 'tanker-reports') { loadRoutePoints(); loadTankerReports(); loadTankerPumpSuggestions(); loadTankerRateMatrix(); }
   if (tabId === 'financials') { loadFirms(); loadVehicles(); loadFinancials(); }
 }
 
@@ -850,6 +850,68 @@ async function handleRejectReupload(docId) {
 
 
 // Tanker Daily Report Calculations & Logic
+async function loadTankerRateMatrix() {
+  if (state.user?.role !== 'master') return;
+  try {
+    const response = await fetch(`${API_BASE}/tanker-reports/rate-matrix`, {
+      headers: { Authorization: `Bearer ${state.token}` }
+    });
+    if (!response.ok) throw new Error('Could not load the KL rate matrix');
+    state.tankerRateBands = await response.json();
+    calculateFreightAndHSD();
+  } catch (error) {
+    showToast(error.message, 'error');
+  }
+}
+
+function addTankerRateBand(band = {}) {
+  const row = document.getElementById('tanker-rate-bands').insertRow();
+  row.innerHTML = `
+    <td><select class="form-control"><option>BFDZ</option><option>FDZ</option></select></td>
+    <td><input class="form-control" type="number" min="0.000001" step="any" aria-label="Minimum KL" required></td>
+    <td><input class="form-control" type="number" min="0.000001" step="any" aria-label="Maximum KL"></td>
+    <td><input class="form-control" type="number" min="0.000001" step="any" aria-label="Rate" required></td>
+    <td><button type="button" class="btn btn-secondary" onclick="this.closest('tr').remove()">Remove</button></td>`;
+  const fields = row.querySelectorAll('select, input');
+  [band.category || 'BFDZ', band.min_kl ?? '', band.max_kl ?? '', band.rate ?? '']
+    .forEach((value, index) => { fields[index].value = value; });
+}
+
+async function openTankerRateMatrix() {
+  await loadTankerRateMatrix();
+  if (!state.tankerRateBands) return;
+  document.getElementById('tanker-rate-bands').replaceChildren();
+  state.tankerRateBands.forEach(band => addTankerRateBand(band));
+  document.getElementById('tanker-rate-matrix').showModal();
+}
+
+async function saveTankerRateMatrix(event) {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector('[type="submit"]');
+  const bands = Array.from(document.querySelectorAll('#tanker-rate-bands tr'), row => {
+    const [category, min, max, rate] = row.querySelectorAll('select, input');
+    return { category: category.value, min_kl: Number(min.value), max_kl: max.value ? Number(max.value) : null, rate: Number(rate.value) };
+  });
+  button.disabled = true;
+  try {
+    const response = await fetch(`${API_BASE}/tanker-reports/rate-matrix`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${state.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(bands)
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.message || 'Could not save rates');
+    state.tankerRateBands = data;
+    document.getElementById('tanker-rate-matrix').close();
+    calculateFreightAndHSD();
+    showToast('KL rates saved', 'success');
+  } catch (error) {
+    showToast(error.message, 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function loadTankerPumpSuggestions() {
   if (state.user?.role !== 'master') return;
   try {
@@ -933,16 +995,17 @@ function calculateFreightAndHSD() {
     const rate = Number(field('rate').value);
     if (tonnage > 0 && rate > 0) freight = tonnage * rate * rtkm;
   } else {
-    const baseRange = volume >= 12 && volume <= 14;
-    const rate = isBfdz
-      ? (baseRange ? 3.808411 : volume >= 19 ? 2.974878 : null)
-      : (baseRange ? 145.090208 : volume >= 18 ? 195.577599 : null);
+    const category = isBfdz ? 'BFDZ' : 'FDZ';
+    const band = (state.tankerRateBands || []).find(item =>
+      item.category === category && item.min_kl <= volume && (item.max_kl == null || volume <= item.max_kl)
+    );
+    const rate = band?.rate ?? null;
     field('rate').value = isBfdz ? rate ?? '' : '';
     field('rate-per-kl').value = isBfdz ? '' : rate ?? '';
-    if (rate === null && vehicle) {
+    if (rate === null && vehicle && volume > 0 && rtkm > 0 && state.tankerRateBands) {
       field('volume-kl').setCustomValidity('No rate configured for this vehicle volume');
     }
-    if (rate !== null) {
+    if (rate !== null && rtkm > 0) {
       freight = volume * rate * (isBfdz ? rtkm : 1);
       field(isBfdz ? 'bfdz' : 'fdz').value = freight.toFixed(2);
     }
@@ -977,7 +1040,7 @@ function applyTankerRoute() {
   const pair = (state.routePairs || []).find(
     item => item.loading_id === loading?.id && item.unloading_id === unloading?.id
   );
-  distance.readOnly = !paired;
+  distance.readOnly = !paired && Boolean(loading || unloading);
   distance.value = paired ? pair?.rtkm ?? '' : (loading || unloading)?.default_rtkm ?? '';
   document.getElementById('save-route-pair').hidden = !paired;
   calculateFreightAndHSD();
@@ -1008,16 +1071,12 @@ async function saveTankerRoutePair(defaultDistance) {
 async function handleCreateTankerReport(e) {
   e.preventDefault();
   const [loading, unloading] = selectedTankerRoute();
-  if (!loading && !unloading) {
-    showToast('Select a loading or unloading point', 'error');
-    return;
-  }
   const payload = {
     loading_point_id: loading?.id,
     unloading_point_id: unloading?.id,
-    report_date: document.getElementById('tanker-date').value,
+    report_date: document.getElementById('tanker-date').value || undefined,
     vehicle_id: parseInt(document.getElementById('tanker-vehicle-id').value),
-    ul_point: (loading || unloading).name,
+    ul_point: (loading || unloading)?.name || "",
     rtkm: parseFloat(document.getElementById('tanker-rtkm').value) || 0,
     rate: parseFloat(document.getElementById('tanker-rate').value) || 0,
     rate_per_kl: Number(document.getElementById('tanker-rate-per-kl').value),
@@ -1030,12 +1089,8 @@ async function handleCreateTankerReport(e) {
   const vehicle = state.vehicles.find(item => item.id === payload.vehicle_id);
   const volume = Number(document.getElementById('tanker-volume-kl').value);
   if (isTonTanker(vehicle)) {
-    payload.tonnage = Number(document.getElementById('tanker-tonnage').value);
-    if (payload.tonnage <= 0 || payload.rate <= 0) {
-      showToast('Enter the tonnage and Ton freight rate', 'error');
-      return;
-    }
-  } else if (volume !== vehicle?.volume_kl) {
+    payload.tonnage = Number(document.getElementById('tanker-tonnage').value) || undefined;
+  } else if (volume > 0 && volume !== vehicle?.volume_kl) {
     payload.volume_kl = volume;
   }
 
@@ -2368,6 +2423,8 @@ function renderLogBookLedger(entries) {
 
     const itemAmt = item.amount !== undefined ? item.amount : (isIncome ? item.income_amount : item.expense_amount);
     const amtFormatted = `₹${Number(itemAmt || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+    const description = document.createElement('span');
+    description.textContent = item.description || '-';
     const incomeStr = isIncome ? amtFormatted : '-';
     const expenseStr = !isIncome ? amtFormatted : '-';
 
@@ -2382,7 +2439,7 @@ function renderLogBookLedger(entries) {
         <td>${item.firm_name || '-'}</td>
         <td>${typeBadge}</td>
         <td><span class="badge badge-info">${item.category.toUpperCase().replace(/_/g, ' ')}</span></td>
-        <td>${item.description || '-'}</td>
+        <td>${description.innerHTML}</td>
         <td>${displayFreightComponent(item.bfdz)}</td>
         <td>${displayFreightComponent(item.fdz)}</td>
         <td style="text-align: right; color: var(--color-success); font-weight: 600;">${incomeStr}</td>

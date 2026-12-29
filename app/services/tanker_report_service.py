@@ -14,11 +14,11 @@ from app.services.route_point_service import resolve_tanker_route
 
 logger = logging.getLogger(__name__)
 
-def calculate_freight(report: TankerDailyReport) -> None:
+def calculate_freight(db: Session, report: TankerDailyReport) -> None:
     if report.tonnage is not None:
         report.freight = float(freight_amount(report.tonnage, Decimal(str(report.rate)), report.rtkm))
         return
-    category, rate = kl_freight_rate(report.volume_kl, report.rtkm)
+    category, rate = kl_freight_rate(db, report.volume_kl, report.rtkm)
     report.rate = float(rate) if category == "BFDZ" else 0.0
     report.rate_per_kl = float(rate) if category == "FDZ" else None
     distance = report.rtkm if category == "BFDZ" else 1
@@ -42,20 +42,18 @@ def create_tanker_report(db: Session, data: TankerReportCreate, user_id: int) ->
     rate_per_kl = None
     bfdz = None
     fdz = None
+    freight = Decimal("0")
     if is_ton_trip:
-        if data.tonnage is None or rate <= 0:
-            raise BadRequestException("Enter the tonnage and Ton freight rate")
-        freight = freight_amount(data.tonnage, Decimal(str(rate)), rtkm)
+        if data.tonnage is not None and rate > 0 and rtkm > 0:
+            freight = freight_amount(data.tonnage, Decimal(str(rate)), rtkm)
     else:
         volume_kl = data.volume_kl if data.volume_kl is not None else vehicle.volume_kl
-        if volume_kl is None:
-            raise BadRequestException("Enter the selected vehicle's volume in KL")
-        category, configured_rate = kl_freight_rate(volume_kl, rtkm)
+        category, configured_rate = kl_freight_rate(db, volume_kl, rtkm) if volume_kl and rtkm > 0 else (None, None)
         if category == "BFDZ":
             rate = float(configured_rate)
             freight = freight_amount(volume_kl, configured_rate, rtkm)
             bfdz = float(freight)
-        else:
+        elif category == "FDZ":
             rate = 0.0
             rate_per_kl = float(configured_rate)
             freight = freight_amount(volume_kl, configured_rate)
@@ -200,7 +198,7 @@ def update_tanker_report(db: Session, report_id: int, data: TankerReportUpdate, 
         setattr(report, key, value)
 
     if pricing_changed or vehicle_changed:
-        calculate_freight(report)
+        calculate_freight(db, report)
     if "hsd_ltr" in update_data or "hsd_rate" in update_data or "hsd_amount" in update_data:
         report.hsd_amount = round(report.hsd_ltr * report.hsd_rate, 2) if "hsd_amount" not in update_data else report.hsd_amount
         

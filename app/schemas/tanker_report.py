@@ -6,7 +6,7 @@ class TankerReportBase(BaseModel):
     report_date: date
     vehicle_id: int
     driver_id: Optional[int] = None
-    ul_point: str = Field(..., min_length=1, max_length=150)
+    ul_point: str = Field('', max_length=311)
     rtkm: float = Field(0.0, ge=0, allow_inf_nan=False)
     rate: float = Field(0.0, ge=0, allow_inf_nan=False)
     freight: Optional[float] = None
@@ -19,6 +19,7 @@ class TankerReportBase(BaseModel):
 class TankerReportCreate(TankerReportBase):
     loading_point_id: Optional[int] = Field(None, gt=0)
     unloading_point_id: Optional[int] = Field(None, gt=0)
+    report_date: date = Field(default_factory=date.today)
     volume_kl: Optional[float] = Field(None, gt=0, allow_inf_nan=False)
     rate_per_kl: Optional[float] = Field(None, ge=0, allow_inf_nan=False)
     tonnage: Optional[float] = Field(None, gt=0, allow_inf_nan=False)
