@@ -171,7 +171,7 @@ def get_log_book(
             firm_name=firm_str,
             entry_type="INCOME",
             category=category,
-            description=f"Trip: {t.ul_point} ({calculation})",
+            description=f"Trip: {t.ul_point} ({calculation})" + (f" | Pump: {t.pump}" if t.pump else ""),
             amount=round(t.freight, 2),
             bfdz=t.bfdz,
             fdz=t.fdz,

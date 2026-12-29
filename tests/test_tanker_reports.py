@@ -101,3 +101,28 @@ def test_export_tanker_reports_excel(client, master_headers, admin_headers):
 
     m_response = client.get("/api/v1/tanker-reports/export", headers=master_headers)
     assert m_response.status_code == 200
+
+
+def test_rate_matrix_and_partial_tanker_entry(client, master_headers, admin_headers):
+    matrix_url = "/api/v1/tanker-reports/rate-matrix"
+    bands = [{"category": "FDZ", "min_kl": 12, "max_kl": 14, "rate": 200}]
+    assert client.put(matrix_url, headers=admin_headers, json=bands).status_code == 403
+    assert client.put(matrix_url, headers=master_headers, json=bands).status_code == 200
+    firm = client.post("/api/v1/firms", headers=master_headers, json={"name": "Rate Matrix Firm"})
+    vehicle = client.post("/api/v1/vehicles", headers=master_headers, json={
+        "firm_id": firm.json()["id"], "vehicle_number": "MATRIX-01", "vehicle_class": "Tanker",
+    })
+    payload = {"vehicle_id": vehicle.json()["id"], "pump": "Test Pump", "hsd_ltr": 10, "hsd_rate": 95}
+    url = "/api/v1/tanker-reports"
+    partial = client.post(url, headers=master_headers, json=payload)
+    assert partial.status_code == 201
+    assert partial.json()["freight"] == 0
+    assert partial.json()["hsd_amount"] == 950
+
+    trip = client.post(url, headers=master_headers, json={**payload, "rtkm": 40, "volume_kl": 12})
+    assert trip.status_code == 201
+    assert trip.json()["fdz"] == 2400
+    bands[0]["rate"] = 225
+    assert client.put(matrix_url, headers=master_headers, json=bands).status_code == 200
+    saved = client.get(f'{url}/{trip.json()["id"]}', headers=master_headers)
+    assert saved.json()["fdz"] == 2400

@@ -16,14 +16,15 @@ def export_tanker_reports_to_excel(reports: List[TankerDailyReport]) -> io.Bytes
     align_right = Alignment(horizontal="right", vertical="center")
     
     headers = [
-        "Sl no", "Date", "U/L point", "RTKM", "Rate",
-        "Freight", "Pump", "HSD Ltr", "HSD Rate", "HSD Amt", "Khuraki", "Volume (KL)", "Rate per KL", "BFDZ", "FDZ"
+        "Sl no", "Date", "U/L point", "Trip RTKM", "Rate",
+        "Freight", "Pump", "HSD Ltr", "HSD Rate", "HSD Amt", "Khuraki", "Volume (KL)", "Rate per KL", "BFDZ", "FDZ", "Vehicle"
     ]
     
+    ws.append(["Total RTKM", round(sum(report.rtkm for report in reports), 2)])
     ws.append(headers)
     
     for col_num in range(1, len(headers) + 1):
-        cell = ws.cell(row=1, column=col_num)
+        cell = ws.cell(row=2, column=col_num)
         cell.fill = header_fill
         cell.font = header_font
         cell.alignment = align_center
@@ -51,10 +52,11 @@ def export_tanker_reports_to_excel(reports: List[TankerDailyReport]) -> io.Bytes
             r.volume_kl,
             r.rate_per_kl,
             r.bfdz,
-            r.fdz
+            r.fdz,
+            r.vehicle.vehicle_number if r.vehicle else str(r.vehicle_id)
         ]
         ws.append(row_data)
-        row_num = idx + 1
+        row_num = idx + 2
         for col_num in range(1, len(headers) + 1):
             cell = ws.cell(row=row_num, column=col_num)
             cell.border = thin_border
@@ -66,6 +68,15 @@ def export_tanker_reports_to_excel(reports: List[TankerDailyReport]) -> io.Bytes
         max_len = max(len(str(cell.value or '')) for cell in col)
         col_letter = openpyxl.utils.get_column_letter(col[0].column)
         ws.column_dimensions[col_letter].width = max(max_len + 4, 12)
+
+    totals = {}
+    for report in reports:
+        vehicle = report.vehicle.vehicle_number if report.vehicle else str(report.vehicle_id)
+        totals[vehicle] = totals.get(vehicle, 0) + report.rtkm
+    summary = wb.create_sheet("RTKM by Vehicle")
+    summary.append(["Vehicle", "Total RTKM"])
+    for vehicle, distance in sorted(totals.items()):
+        summary.append([vehicle, round(distance, 2)])
 
     output = io.BytesIO()
     wb.save(output)

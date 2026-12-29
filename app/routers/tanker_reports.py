@@ -13,6 +13,7 @@ from app.schemas.tanker_report import (
 )
 from app.db.models.tanker_report import TankerReportEditRequest
 from app.core.exceptions import NotFoundException
+from app.services.tanker_pricing import TankerRateBand, get_rate_bands, save_rate_bands
 from app.services import tanker_report_service, export_service, vehicle_service
 
 router = APIRouter(prefix="/tanker-reports", tags=["Tanker Daily Reports"])
@@ -86,6 +87,20 @@ def list_pump_suggestions(
 ):
     """List recorded pumps with their latest rate from a refuelling entry."""
     return tanker_report_service.get_pump_suggestions(db)
+
+
+@router.get("/rate-matrix", response_model=List[TankerRateBand])
+def get_tanker_rate_matrix(db: Session = Depends(get_db), master: User = Depends(get_current_master)):
+    return get_rate_bands(db)
+
+
+@router.put("/rate-matrix", response_model=List[TankerRateBand])
+def update_tanker_rate_matrix(
+    bands: List[TankerRateBand],
+    db: Session = Depends(get_db),
+    master: User = Depends(get_current_master),
+):
+    return save_rate_bands(db, bands)
 
 
 @router.get("/{report_id}", response_model=TankerReportResponse)
