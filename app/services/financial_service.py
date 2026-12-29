@@ -175,6 +175,7 @@ def get_log_book(
             amount=round(t.freight, 2),
             bfdz=t.bfdz,
             fdz=t.fdz,
+            rtkm=t.rtkm,
             reference_id=t.id
         ))
         if t.hsd_amount > 0:

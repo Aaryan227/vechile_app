@@ -179,6 +179,8 @@ def export_log_book_to_excel(summary, entries: list) -> io.BytesIO:
     ws["H3"] = f"₹{summary.net_profit:,.2f} ({summary.profit_status})"
     status_color = "16A34A" if summary.net_profit >= 0 else "DC2626"
     ws["H3"].font = Font(name="Arial", size=10, bold=True, color=status_color)
+    ws["A4"] = "Total RTKM"
+    ws["B4"] = summary.total_rtkm
 
     # Table Headers
     header_fill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
@@ -188,7 +190,7 @@ def export_log_book_to_excel(summary, entries: list) -> io.BytesIO:
 
     headers = [
         "Sl No", "Date", "Vehicle Number", "Firm Name", "Type",
-        "Category", "Description", "Income (₹)", "Expenditure (₹)"
+        "Category", "Description", "Income (₹)", "Expenditure (₹)", "Trip RTKM"
     ]
 
     header_row = 6
@@ -205,6 +207,7 @@ def export_log_book_to_excel(summary, entries: list) -> io.BytesIO:
         bottom=Side(style='thin', color='CBD5E1')
     )
 
+    vehicle_rtkm = {}
     for idx, e in enumerate(entries, start=1):
         r_num = header_row + idx
         income_val = e.amount if e.entry_type == "INCOME" else 0.0
@@ -219,22 +222,32 @@ def export_log_book_to_excel(summary, entries: list) -> io.BytesIO:
             e.category.capitalize(),
             e.description or "",
             income_val,
-            expense_val
+            expense_val,
+            e.rtkm,
         ]
         ws.append(row_data)
+        if e.rtkm is not None:
+            vehicle_rtkm[e.vehicle_number] = vehicle_rtkm.get(e.vehicle_number, 0) + e.rtkm
 
         for col_num in range(1, len(headers) + 1):
             cell = ws.cell(row=r_num, column=col_num)
             cell.border = thin_border
             if col_num in [1, 2, 5]:
                 cell.alignment = align_center
-            elif col_num in [8, 9]:
+            elif col_num in [8, 9, 10]:
                 cell.alignment = align_right
 
     for col in ws.columns:
         max_len = max(len(str(cell.value or '')) for cell in col)
         col_letter = openpyxl.utils.get_column_letter(col[0].column)
         ws.column_dimensions[col_letter].width = max(max_len + 4, 12)
+
+    rtkm_sheet = wb.create_sheet("RTKM by Vehicle")
+    rtkm_sheet.append(["Vehicle Number", "Total RTKM"])
+    for vehicle_number, distance in sorted(vehicle_rtkm.items()):
+        rtkm_sheet.append([vehicle_number, round(distance, 2)])
+    rtkm_sheet.column_dimensions["A"].width = 24
+    rtkm_sheet.column_dimensions["B"].width = 16
 
     output = io.BytesIO()
     wb.save(output)

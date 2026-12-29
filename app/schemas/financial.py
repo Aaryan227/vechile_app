@@ -38,6 +38,7 @@ class LogBookEntry(BaseModel):
     bfdz: Optional[float] = None
     fdz: Optional[float] = None
     reference_id: Optional[int] = None
+    rtkm: Optional[float] = None
 
 class LogBookResponse(BaseModel):
     summary: ProfitLossResponse
