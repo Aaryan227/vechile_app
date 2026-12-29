@@ -181,6 +181,11 @@ def export_log_book_to_excel(summary, entries: list) -> io.BytesIO:
     ws["H3"].font = Font(name="Arial", size=10, bold=True, color=status_color)
     ws["A4"] = "Total RTKM"
     ws["B4"] = summary.total_rtkm
+    ws["D4"] = "Total Fuel (L)"
+    ws["E4"] = round(sum(entry.fuel_litres or 0 for entry in entries), 3)
+    ws["G4"] = "Total Fuel Cost (₹)"
+    ws["H4"] = round(sum(entry.fuel_cost or 0 for entry in entries), 2)
+    ws["H4"].number_format = "#,##0.00"
 
     # Table Headers
     header_fill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
@@ -190,7 +195,8 @@ def export_log_book_to_excel(summary, entries: list) -> io.BytesIO:
 
     headers = [
         "Sl No", "Date", "Vehicle Number", "Firm Name", "Type",
-        "Category", "Description", "Income (₹)", "Expenditure (₹)", "Trip RTKM"
+        "Category", "Description", "Income (₹)", "Expenditure (₹)", "Trip RTKM",
+        "Fuel Volume (L)", "Fuel Cost (₹)"
     ]
 
     header_row = 6
@@ -224,6 +230,8 @@ def export_log_book_to_excel(summary, entries: list) -> io.BytesIO:
             income_val,
             expense_val,
             e.rtkm,
+            e.fuel_litres,
+            e.fuel_cost,
         ]
         ws.append(row_data)
         if e.rtkm is not None:
@@ -234,8 +242,10 @@ def export_log_book_to_excel(summary, entries: list) -> io.BytesIO:
             cell.border = thin_border
             if col_num in [1, 2, 5]:
                 cell.alignment = align_center
-            elif col_num in [8, 9, 10]:
+            elif col_num >= 8:
                 cell.alignment = align_right
+            if col_num == 12:
+                cell.number_format = "#,##0.00"
 
     for col in ws.columns:
         max_len = max(len(str(cell.value or '')) for cell in col)

@@ -86,8 +86,13 @@ def test_profit_loss_calculation(client, master_headers):
     ledger = workbook["Financial Log Book"]
     assert ledger["B4"].value == 300
     assert ledger["J6"].value == "Trip RTKM"
+    assert ledger["E4"].value == 10
+    assert ledger["H4"].value == 950
+    assert ledger["K6"].value == "Fuel Volume (L)"
+    assert ledger["L6"].value == "Fuel Cost (₹)"
     for row in ledger.iter_rows(min_row=7, values_only=True):
         assert row[9] == (300 if row[4] == "INCOME" else None)
+        assert row[10:12] == ((10, 950) if row[5] == "Hsd" else (None, None))
     assert list(workbook["RTKM by Vehicle"].values) == [
         ("Vehicle Number", "Total RTKM"),
         ("WB22PL1000", 300),
