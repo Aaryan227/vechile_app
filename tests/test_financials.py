@@ -1,3 +1,8 @@
+from io import BytesIO
+
+from openpyxl import load_workbook
+
+
 def test_profit_loss_calculation(client, master_headers):
     # 1. Create firm and vehicle
     f_res = client.post("/api/v1/firms", headers=master_headers, json={"name": "Profit Test Firm"})
@@ -77,3 +82,13 @@ def test_profit_loss_calculation(client, master_headers):
     exp_res = client.get(f"/api/v1/financials/export?vehicle_id={vehicle_id}", headers=master_headers)
     assert exp_res.status_code == 200
     assert exp_res.headers["content-type"] == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    workbook = load_workbook(BytesIO(exp_res.content), read_only=True)
+    ledger = workbook["Financial Log Book"]
+    assert ledger["B4"].value == 300
+    assert ledger["J6"].value == "Trip RTKM"
+    for row in ledger.iter_rows(min_row=7, values_only=True):
+        assert row[9] == (300 if row[4] == "INCOME" else None)
+    assert list(workbook["RTKM by Vehicle"].values) == [
+        ("Vehicle Number", "Total RTKM"),
+        ("WB22PL1000", 300),
+    ]
