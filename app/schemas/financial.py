@@ -41,6 +41,7 @@ class LogBookEntry(BaseModel):
     rtkm: Optional[float] = None
     fuel_litres: Optional[float] = None
     fuel_cost: Optional[float] = None
+    export_description: Optional[str] = None
 
 class LogBookResponse(BaseModel):
     summary: ProfitLossResponse

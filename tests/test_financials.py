@@ -27,6 +27,7 @@ def test_profit_loss_calculation(client, master_headers):
         "rate_per_kl": 150,
         "hsd_ltr": 10.0,
         "hsd_rate": 95.0,
+        "pump": "kings petroleum",
         "khuraki": 0.0
     })
     assert t_res.status_code == 201
@@ -93,6 +94,10 @@ def test_profit_loss_calculation(client, master_headers):
     for row in ledger.iter_rows(min_row=7, values_only=True):
         assert row[9] == (300 if row[4] == "INCOME" else None)
         assert row[10:12] == ((10, 950) if row[5] == "Hsd" else (None, None))
+        if row[4] == "INCOME":
+            assert row[6] == "Trip: Kolkata Terminal | Pump: kings petroleum"
+        elif row[5] == "Hsd":
+            assert row[6] == "Fuel at kings petroleum"
     assert list(workbook["RTKM by Vehicle"].values) == [
         ("Vehicle Number", "Total RTKM"),
         ("WB22PL1000", 300),
